@@ -1,8 +1,24 @@
-SDG 11+13
+SDG 11+13 
+But we take food hunger right? Do you mean is SDG (2+12)?
+If yes (then can delete my above this line):
+SDG 2+12
 
 2API: weather and map
 1. map: Geoapify Geocoding API + Leaflet.js Map
 2. nutrition information https://serpapi.com/google-nutrition-information
+
+Alternative: 
+map: https://nominatim.org/release-docs/latest/api/Search/ + Leaflet.js Map
+nutrition and food-composition: https://fdc.nal.usda.gov/ 
+
+Interface: 
+Home page (main dashboard)
+login page/sign up (optional like ecom can choice admin/user)
+admin dashboard
+Manage Food page [Create, Read (records), Update and Delete]
+User Profile
+Food details (implement search/filter function)
+[Other interface to be discuss]
 
 workspace link: https://prod.liveshare.vsengsaas.visualstudio.com/join?7883F02544AB57E1F0C155F6021C8771896D
 GitHub link: https://github.com/PuoLin/FoodBridge.git
