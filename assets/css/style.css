@@ -1,17 +1,18 @@
 /* FoodBridge base theme (load after Bootstrap 5.3 CSS) */
 
 :root {
-  --fb-primary: #18613E;
-  --fb-primary-hover: #124B2F;
-  --fb-primary-rgb: 24, 97, 62;
+  --fb-primary: #1B4332;
+  --fb-primary-hover: #2D6A4F;
+  --fb-primary-rgb: 27, 67, 50;
+  --fb-soft-green: #EDF6F0;
   --fb-accent: #E6C229;
   --fb-accent-hover: #D4B01E;
 
-  --fb-bg: #F7F9F8;
+  --fb-bg: #F8FAFC;
   --fb-surface: #FFFFFF;
   --fb-border: #E2E8F0;
-  --fb-text: #111827;
-  --fb-muted: #475569;
+  --fb-text: #1E293B;
+  --fb-muted: #64748B;
 
   --bs-primary: var(--fb-primary);
   --bs-primary-rgb: var(--fb-primary-rgb);
@@ -123,4 +124,60 @@ main {
 .form-select:focus {
   border-color: var(--fb-primary);
   box-shadow: 0 0 0 0.25rem rgba(var(--fb-primary-rgb), 0.2);
+}
+
+/* TanPuoLin */
+.bg-soft-green {
+  background-color: var(--fb-soft-green);
+  color: var(--fb-primary);
+}
+
+.sdg-banner {
+  background-color: var(--fb-soft-green);
+  border: 1px solid #C6E4D2;
+  border-left: 4px solid var(--fb-primary-hover);
+  border-radius: 10px;
+}
+
+.stat-card {
+  background-color: var(--fb-surface);
+  border: 1px solid var(--fb-border);
+  border-radius: 10px;
+}
+
+.map-box {
+  height: 240px;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--fb-border);
+}
+
+.badge-available {
+  background-color: #EDF6F0;
+  color: #1B4332;
+  border: 1px solid #B7E4C7;
+}
+
+.badge-pending {
+  background-color: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+.badge-full {
+  background-color: #F1F5F9;
+  color: #334155;
+  border: 1px solid #CBD5E1;
+}
+
+.badge-cancel {
+  background-color: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #FECACA;
+}
+
+.badge-claimed {
+  background-color: #E0F2FE;
+  color: #075985;
+  border: 1px solid #BAE6FD;
 }
