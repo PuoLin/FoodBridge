@@ -6,12 +6,6 @@
     <div class="row align-items-center gy-2">
       <div class="col-md-6">
         <strong class="text-dark">FoodBridge</strong> — Connecting surplus food with communities.
-        <div class="small text-muted-fb mt-1">
-          Supporting UN SDG 2 (Zero Hunger) &amp; SDG 12 (Responsible Consumption and Production).
-        </div>
-      </div>
-      <div class="col-md-6 text-md-end small text-muted-fb">
-        BCI2323 Web Development Project &copy; <?= date('Y') ?>
       </div>
     </div>
   </div>
