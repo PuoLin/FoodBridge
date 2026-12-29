@@ -1,9 +1,6 @@
 <?php
 // Shared page header & navigation bar
-// Optional variables a page can set before including this file:
-//   $pageTitle (string) - browser tab title
-//   $activeNav (string) - 'home' | 'foods' | 'hubs' | 'events' | 'claims' | 'admin'
-//   $useLeaflet (bool)  - set true on pages that render a Leaflet map
+
 
 $pageTitle  = $pageTitle ?? 'FoodBridge — Community Food Sharing';
 $activeNav  = $activeNav ?? '';
@@ -86,8 +83,8 @@ $flash      = get_flash();
           </span>
           <a href="<?= e(base_url('logout.php')) ?>" class="btn btn-outline-light btn-sm">Logout</a>
         <?php else: ?>
-          <a href="<?= e(base_url('login.php')) ?>" class="btn btn-outline-light btn-sm">Login</a>
-          <a href="<?= e(base_url('register.php')) ?>" class="btn btn-accent btn-sm">Register</a>
+          <a href="<?= e(base_url('login.php')) ?>" class="btn btn-outline-light px-5">Login</a>
+          <a href="<?= e(base_url('register.php')) ?>" class="btn btn-accent px-5">Register</a>
         <?php endif; ?>
       </div>
     </div>

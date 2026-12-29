@@ -41,11 +41,21 @@ main {
 /* Navbar & Footer */
 .navbar-fb {
   background-color: var(--fb-primary);
+  padding-top: 1rem;
+  padding-bottom: 1rem;
 }
 
-.navbar-fb .navbar-brand,
+
 .navbar-fb .nav-link {
   color: #FFFFFF;
+  font-size: 1.5rem;
+}
+
+.navbar-fb .nav-link {
+  color: #FFFFFF;
+  font-size: 1rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
 }
 
 .navbar-fb .nav-link:hover,
