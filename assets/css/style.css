@@ -1,0 +1,126 @@
+/* FoodBridge base theme (load after Bootstrap 5.3 CSS) */
+
+:root {
+  --fb-primary: #18613E;
+  --fb-primary-hover: #124B2F;
+  --fb-primary-rgb: 24, 97, 62;
+  --fb-accent: #E6C229;
+  --fb-accent-hover: #D4B01E;
+
+  --fb-bg: #F7F9F8;
+  --fb-surface: #FFFFFF;
+  --fb-border: #E2E8F0;
+  --fb-text: #111827;
+  --fb-muted: #475569;
+
+  --bs-primary: var(--fb-primary);
+  --bs-primary-rgb: var(--fb-primary-rgb);
+  --bs-body-bg: var(--fb-bg);
+  --bs-body-color: var(--fb-text);
+  --bs-border-color: var(--fb-border);
+  --bs-link-color: var(--fb-primary);
+  --bs-link-hover-color: var(--fb-primary-hover);
+}
+
+body {
+  background-color: var(--fb-bg);
+  color: var(--fb-text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+.text-muted-fb {
+  color: var(--fb-muted) !important;
+}
+
+/* Navbar & Footer */
+.navbar-fb {
+  background-color: var(--fb-primary);
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+
+.navbar-fb .nav-link {
+  color: #FFFFFF;
+  font-size: 1.5rem;
+}
+
+.navbar-fb .nav-link {
+  color: #FFFFFF;
+  font-size: 1rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.navbar-fb .nav-link:hover,
+.navbar-fb .nav-link.active {
+  color: var(--fb-accent);
+}
+
+.footer-fb {
+  background-color: var(--fb-surface);
+  border-top: 1px solid var(--fb-border);
+  color: var(--fb-muted);
+}
+
+/* Common Card & Buttons */
+.card-fb {
+  background-color: var(--fb-surface);
+  border: 1px solid var(--fb-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.05);
+}
+
+.btn-primary {
+  --bs-btn-color: #FFFFFF;
+  --bs-btn-bg: var(--fb-primary);
+  --bs-btn-border-color: var(--fb-primary);
+  --bs-btn-hover-color: #FFFFFF;
+  --bs-btn-hover-bg: var(--fb-primary-hover);
+  --bs-btn-hover-border-color: var(--fb-primary-hover);
+  --bs-btn-active-bg: var(--fb-primary-hover);
+  --bs-btn-active-border-color: var(--fb-primary-hover);
+}
+
+.btn-outline-primary {
+  --bs-btn-color: var(--fb-primary);
+  --bs-btn-border-color: var(--fb-primary);
+  --bs-btn-hover-color: #FFFFFF;
+  --bs-btn-hover-bg: var(--fb-primary);
+  --bs-btn-hover-border-color: var(--fb-primary);
+}
+
+.btn-accent {
+  background-color: var(--fb-accent);
+  border: 1px solid var(--fb-accent);
+  color: var(--fb-text);
+  font-weight: 600;
+}
+
+.btn-accent:hover,
+.btn-accent:focus {
+  background-color: var(--fb-accent-hover);
+  border-color: var(--fb-accent-hover);
+  color: var(--fb-text);
+}
+
+.badge-sdg {
+  background-color: var(--fb-accent);
+  color: var(--fb-text);
+  font-weight: 600;
+  padding: 0.35em 0.75em;
+  border-radius: 999px;
+}
+
+/* Form Focus */
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--fb-primary);
+  box-shadow: 0 0 0 0.25rem rgba(var(--fb-primary-rgb), 0.2);
+}
