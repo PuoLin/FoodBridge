@@ -1,0 +1,10 @@
+# Local secrets & environment-specific configuration (NEVER commit API keys or DB passwords)
+config.php
+.env
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
