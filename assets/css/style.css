@@ -124,3 +124,28 @@ main {
   border-color: var(--fb-primary);
   box-shadow: 0 0 0 0.25rem rgba(var(--fb-primary-rgb), 0.2);
 }
+
+/* Status badges (class names come from status_badge_class() in db.php) */
+.badge-available,
+.badge-pending,
+.badge-full,
+.badge-cancel,
+.badge-claimed {
+  font-weight: 600;
+  padding: 0.35em 0.75em;
+  border-radius: 999px;
+}
+
+.badge-available { background-color: #D8F3E3; color: #124B2F; }
+.badge-pending   { background-color: #FBF0C4; color: #6B5300; }
+.badge-full      { background-color: #E2E8F0; color: #334155; }
+.badge-cancel    { background-color: #FBDADA; color: #8B1A1A; }
+.badge-claimed   { background-color: #DCE8F8; color: #1E3A5F; }
+
+/* Leaflet map box (Leaflet needs a fixed height) */
+.map-fb {
+  height: 360px;
+  border: 1px solid var(--fb-border);
+  border-radius: 12px;
+  z-index: 0;
+}
