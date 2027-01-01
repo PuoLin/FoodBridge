@@ -359,11 +359,10 @@ $useLeaflet = true;
 include '../includes/navbar.php';
 ?>
 
-<!-- SDG mission header -->
+<!-- Page header -->
 <div class="sdg-banner p-3 p-md-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div>
-      <span class="badge bg-success mb-2">SDG 2: Zero Hunger &bull; SDG 12: Responsible Consumption</span>
       <h1 class="h3 fw-bold mb-1">My Food Claims</h1>
       <p class="text-muted-fb mb-0">Track your food pickup requests, check hub locations, and manage pending claims responsibly.</p>
     </div>
@@ -798,12 +797,19 @@ document.addEventListener('DOMContentLoaded', function () {
   var modalMarker = null;
   var currentMapData = { lat: '', lng: '', hub: '', address: '', food: '' };
 
+  var mdBtnNut = document.getElementById('mdBtnNutrition');
   function fetchModalNutrition(foodName) {
     var alertBox = document.getElementById('mdNutritionAlert');
+    alertBox.textContent = 'Nutrition API data could not be loaded right now. Claim and pickup details are still shown above.';
     alertBox.classList.add('d-none');
+    mdBtnNut.disabled = true;
+    mdBtnNut.textContent = 'Refreshing...';
 
     fetch('../api/api_nutrition.php?q=' + encodeURIComponent(foodName))
       .then(function (res) {
+        if (res.status === 429) {
+          alertBox.textContent = 'Please wait 2 seconds before refreshing again. Claim and pickup details are still shown above.';
+        }
         if (!res.ok) {
           throw new Error('Nutrition API failed');
         }
@@ -834,10 +840,16 @@ document.addEventListener('DOMContentLoaded', function () {
       })
       .catch(function () {
         alertBox.classList.remove('d-none');
+      })
+      .finally(function () {
+        setTimeout(function () {
+          mdBtnNut.disabled = false;
+          mdBtnNut.textContent = 'Refresh via API';
+        }, 800);
       });
   }
 
-  document.getElementById('mdBtnNutrition').addEventListener('click', function () {
+  mdBtnNut.addEventListener('click', function () {
     if (currentMapData.food) {
       fetchModalNutrition(currentMapData.food);
     }

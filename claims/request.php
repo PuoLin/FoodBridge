@@ -388,7 +388,7 @@ include '../includes/navbar.php';
             <button type="submit" class="btn btn-primary">
               <i class="bi bi-check2-circle me-1"></i>Submit Claim Request
             </button>
-            <a href="../foods/index.php" class="btn btn-outline-secondary">Cancel</a>
+            <a href="my_claims.php" class="btn btn-outline-secondary">Cancel</a>
           </div>
         </form>
       <?php endif; ?>
@@ -660,6 +660,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // nutrition API lookup helper
+  var btnNutrition = document.getElementById('btnCheckNutrition');
   function loadNutritionFromApi(foodName) {
     var alertBox = document.getElementById('nutritionAlert');
     var grid = document.getElementById('nutritionGrid');
@@ -667,10 +668,18 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!alertBox) {
       return;
     }
+    alertBox.textContent = 'Nutrition API data could not be loaded right now. Saved food details are still shown below.';
     alertBox.classList.add('d-none');
+    if (btnNutrition) {
+      btnNutrition.disabled = true;
+      btnNutrition.textContent = 'Refreshing...';
+    }
 
     fetch('../api/api_nutrition.php?q=' + encodeURIComponent(foodName))
       .then(function (res) {
+        if (res.status === 429) {
+          alertBox.textContent = 'Please wait 2 seconds before refreshing again. Saved food details are still shown below.';
+        }
         if (!res.ok) {
           throw new Error('API request failed');
         }
@@ -705,10 +714,17 @@ document.addEventListener('DOMContentLoaded', function () {
       })
       .catch(function () {
         alertBox.classList.remove('d-none');
+      })
+      .finally(function () {
+        if (btnNutrition) {
+          setTimeout(function () {
+            btnNutrition.disabled = false;
+            btnNutrition.textContent = 'Refresh via API';
+          }, 800);
+        }
       });
   }
 
-  var btnNutrition = document.getElementById('btnCheckNutrition');
   if (btnNutrition) {
     btnNutrition.addEventListener('click', function () {
       loadNutritionFromApi(this.getAttribute('data-food'));

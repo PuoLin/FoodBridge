@@ -741,12 +741,19 @@ document.addEventListener('DOMContentLoaded', function () {
   var currentMapData = { lat: '', lng: '', hub: '', address: '', food: '' };
   var validStatuses = ['Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'];
 
+  var mdBtnNut = document.getElementById('mdBtnNutrition');
   function fetchModalNutrition(foodName) {
     var alertBox = document.getElementById('mdNutritionAlert');
+    alertBox.textContent = 'Nutrition API data could not be loaded right now. Claim and food details are still shown above.';
     alertBox.classList.add('d-none');
+    mdBtnNut.disabled = true;
+    mdBtnNut.textContent = 'Refreshing...';
 
     fetch('../api/api_nutrition.php?q=' + encodeURIComponent(foodName))
       .then(function (res) {
+        if (res.status === 429) {
+          alertBox.textContent = 'Please wait 2 seconds before refreshing again. Claim and food details are still shown above.';
+        }
         if (!res.ok) {
           throw new Error('Nutrition API failed');
         }
@@ -777,10 +784,16 @@ document.addEventListener('DOMContentLoaded', function () {
       })
       .catch(function () {
         alertBox.classList.remove('d-none');
+      })
+      .finally(function () {
+        setTimeout(function () {
+          mdBtnNut.disabled = false;
+          mdBtnNut.textContent = 'Refresh via API';
+        }, 800);
       });
   }
 
-  document.getElementById('mdBtnNutrition').addEventListener('click', function () {
+  mdBtnNut.addEventListener('click', function () {
     if (currentMapData.food) {
       fetchModalNutrition(currentMapData.food);
     }

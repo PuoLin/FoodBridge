@@ -176,11 +176,10 @@ $useLeaflet = false;
 include '../includes/navbar.php';
 ?>
 
-<!-- SDG mission header -->
+<!-- Page header -->
 <div class="sdg-banner p-3 p-md-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div>
-      <span class="badge bg-success mb-2">UN SDG 2: Zero Hunger &bull; UN SDG 12: Responsible Consumption</span>
       <h1 class="h3 fw-bold mb-1">FoodBridge Admin Dashboard</h1>
       <p class="text-muted-fb mb-0">
         Welcome, <strong><?php echo htmlspecialchars(current_user_name()); ?></strong>. Monitor surplus food rescue, review community claims, and coordinate local hubs &amp; events.
