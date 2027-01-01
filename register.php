@@ -4,7 +4,7 @@ require_once 'includes/auth_check.php';
 
 // Sesiapa yang dah login tak perlu daftar lagi
 if (is_logged_in()) {
-    header('Location: ' . base_url('hubs/index.php'));
+    header('Location: ' . base_url('index.php'));
     exit;
 }
 

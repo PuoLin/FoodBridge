@@ -3,7 +3,7 @@ require_once 'db.php';
 require_once 'includes/auth_check.php';
 
 if (is_logged_in()) {
-    header('Location: ' . base_url('hubs/index.php'));
+    header('Location: ' . base_url('index.php'));
     exit;
 }
 
@@ -30,8 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $_SESSION['role'] = $user['role'];
 
         set_flash('success', 'Welcome back, ' . $user['full_name'] . '!');
-        // Tukar ke index.php bila page Home group dah siap
-        header('Location: ' . base_url('hubs/index.php'));
+        header('Location: ' . base_url('index.php'));
         exit;
     }
 
