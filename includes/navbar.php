@@ -63,9 +63,7 @@ $flash      = get_flash();
 
         <?php if (is_admin()): ?>
           <li class="nav-item">
-            <a class="nav-link <?= $activeNav === 'admin' ? 'active fw-semibold' : '' ?>" href="<?= e(base_url('admin/dashboard.php')) ?>">
-              <i class="bi bi-speedometer2 me-1"></i>Admin
-            </a>
+            <a class="nav-link <?= $activeNav === 'admin' ? 'active fw-semibold' : '' ?>" href="<?= e(base_url('admin/dashboard.php')) ?>">Admin Dashboard</a>
           </li>
         <?php endif; ?>
       </ul>
