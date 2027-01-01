@@ -38,7 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $new_status = isset($_POST['new_status']) ? trim($_POST['new_status']) : '';
         $remarks = isset($_POST['admin_remarks']) ? trim($_POST['admin_remarks']) : '';
 
-        $sql_chk = "SELECT c.claim_id, c.food_id, c.status, f.food_name, f.expiry_date, u.full_name
+        $sql_chk = "SELECT c.claim_id, c.food_id, c.requested_qty, c.status,
+                           f.food_name, f.quantity AS food_qty, f.unit, f.status AS food_status, f.expiry_date,
+                           u.full_name
                     FROM claims c
                     JOIN foods f ON c.food_id = f.food_id
                     JOIN users u ON c.user_id = u.user_id
@@ -65,6 +67,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (strlen($remarks) > 255) {
                 $errors[] = 'Admin remarks must be 255 characters or fewer.';
             }
+            if ($new_status === 'Approved' && ($row_chk['expiry_date'] < $today || $row_chk['food_status'] === 'Expired')) {
+                $errors[] = 'Cannot approve this claim because the food item is expired (' . $row_chk['expiry_date'] . ').';
+            }
+
+            // check stock before approving or completing a claim
+            $old_status = $row_chk['status'];
+            $claim_qty = (int) $row_chk['requested_qty'];
+            $food_qty = (int) $row_chk['food_qty'];
+            $old_holds = ($old_status === 'Approved' || $old_status === 'Completed');
+            $new_holds = ($new_status === 'Approved' || $new_status === 'Completed');
+            $new_qty = $food_qty;
+
+            if (!$old_holds && $new_holds) {
+                if ($claim_qty > $food_qty) {
+                    $errors[] = 'Not enough stock left for this claim (requested ' . $claim_qty . ' ' . $row_chk['unit'] . ', only ' . $food_qty . ' ' . $row_chk['unit'] . ' remaining).';
+                } else {
+                    $new_qty = $food_qty - $claim_qty;
+                }
+            } elseif ($old_holds && !$new_holds) {
+                $new_qty = $food_qty + $claim_qty;
+            }
 
             if (empty($errors)) {
                 $remarks_val = $remarks !== '' ? $remarks : null;
@@ -77,14 +100,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (mysqli_stmt_execute($stmt_upd)) {
                     mysqli_stmt_close($stmt_upd);
 
-                    // sync linked food item status
+                    // update food remaining stock and status
                     $fid = (int) $row_chk['food_id'];
-                    if ($new_status === 'Completed') {
-                        $food_status = 'Claimed';
-                    } elseif ($new_status === 'Approved') {
-                        $food_status = 'Reserved';
+                    if ($new_qty > 0) {
+                        if ($row_chk['expiry_date'] < $today || $row_chk['food_status'] === 'Expired') {
+                            $food_status = 'Expired';
+                        } else {
+                            $food_status = 'Available';
+                        }
                     } else {
-                        // check remaining active approved or completed claims on this food
+                        // check remaining active claims when stock reaches 0
                         $has_completed = false;
                         $has_approved = false;
                         $sql_rem = "SELECT status FROM claims WHERE food_id = ? AND status IN ('Approved', 'Completed')";
@@ -101,20 +126,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                         mysqli_stmt_close($stmt_rem);
 
-                        if ($has_completed) {
-                            $food_status = 'Claimed';
-                        } elseif ($has_approved) {
+                        if ($has_approved) {
                             $food_status = 'Reserved';
+                        } elseif ($has_completed) {
+                            $food_status = 'Claimed';
                         } elseif ($row_chk['expiry_date'] < $today) {
                             $food_status = 'Expired';
                         } else {
-                            $food_status = 'Available';
+                            $food_status = 'Claimed';
                         }
                     }
 
-                    $sql_f = "UPDATE foods SET status = ? WHERE food_id = ?";
+                    $sql_f = "UPDATE foods SET quantity = ?, status = ? WHERE food_id = ?";
                     $stmt_f = mysqli_prepare($conn, $sql_f);
-                    mysqli_stmt_bind_param($stmt_f, 'si', $food_status, $fid);
+                    mysqli_stmt_bind_param($stmt_f, 'isi', $new_qty, $food_status, $fid);
                     mysqli_stmt_execute($stmt_f);
                     mysqli_stmt_close($stmt_f);
 
@@ -131,7 +156,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($claim_id <= 0) {
             $errors[] = 'Invalid claim ID provided for deletion.';
         } else {
-            $sql_chk = "SELECT c.claim_id, c.food_id, c.status, f.expiry_date
+            $sql_chk = "SELECT c.claim_id, c.food_id, c.requested_qty, c.status,
+                               f.quantity AS food_qty, f.expiry_date
                         FROM claims c
                         JOIN foods f ON c.food_id = f.food_id
                         WHERE c.claim_id = ?";
@@ -152,39 +178,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (mysqli_stmt_execute($stmt_del)) {
                     mysqli_stmt_close($stmt_del);
 
-                    // refresh linked food status if an Approved or Completed claim was removed
+                    // restore food stock and status if an Approved or Completed claim was removed
                     if ($row_chk['status'] === 'Approved' || $row_chk['status'] === 'Completed') {
                         $fid = (int) $row_chk['food_id'];
-                        $has_completed = false;
-                        $has_approved = false;
-
-                        $sql_rem = "SELECT status FROM claims WHERE food_id = ? AND status IN ('Approved', 'Completed')";
-                        $stmt_rem = mysqli_prepare($conn, $sql_rem);
-                        mysqli_stmt_bind_param($stmt_rem, 'i', $fid);
-                        mysqli_stmt_execute($stmt_rem);
-                        $res_rem = mysqli_stmt_get_result($stmt_rem);
-                        while ($rem = mysqli_fetch_assoc($res_rem)) {
-                            if ($rem['status'] === 'Completed') {
-                                $has_completed = true;
-                            } elseif ($rem['status'] === 'Approved') {
-                                $has_approved = true;
-                            }
-                        }
-                        mysqli_stmt_close($stmt_rem);
-
-                        if ($has_completed) {
-                            $food_status = 'Claimed';
-                        } elseif ($has_approved) {
-                            $food_status = 'Reserved';
-                        } elseif ($row_chk['expiry_date'] < $today) {
+                        $new_qty = (int) $row_chk['food_qty'] + (int) $row_chk['requested_qty'];
+                        if ($row_chk['expiry_date'] < $today) {
                             $food_status = 'Expired';
                         } else {
                             $food_status = 'Available';
                         }
 
-                        $sql_f = "UPDATE foods SET status = ? WHERE food_id = ?";
+                        $sql_f = "UPDATE foods SET quantity = ?, status = ? WHERE food_id = ?";
                         $stmt_f = mysqli_prepare($conn, $sql_f);
-                        mysqli_stmt_bind_param($stmt_f, 'si', $food_status, $fid);
+                        mysqli_stmt_bind_param($stmt_f, 'isi', $new_qty, $food_status, $fid);
                         mysqli_stmt_execute($stmt_f);
                         mysqli_stmt_close($stmt_f);
                     }
@@ -675,7 +681,7 @@ include '../includes/navbar.php';
               </option>
             <?php endforeach; ?>
           </select>
-          <div class="form-text">Approved sets food to Reserved; Completed sets food to Claimed.</div>
+          <div class="form-text">Approving deducts stock. Food stays Available while stock remains, and changes to Reserved or Claimed when stock reaches 0.</div>
         </div>
 
         <div class="mb-2">
@@ -735,39 +741,59 @@ document.addEventListener('DOMContentLoaded', function () {
   var currentMapData = { lat: '', lng: '', hub: '', address: '', food: '' };
   var validStatuses = ['Pending', 'Approved', 'Completed', 'Rejected', 'Cancelled'];
 
+  var mdBtnNut = document.getElementById('mdBtnNutrition');
   function fetchModalNutrition(foodName) {
     var alertBox = document.getElementById('mdNutritionAlert');
+    alertBox.textContent = 'Nutrition API data could not be loaded right now. Claim and food details are still shown above.';
     alertBox.classList.add('d-none');
+    mdBtnNut.disabled = true;
+    mdBtnNut.textContent = 'Refreshing...';
 
-    fetch('../api/api_nutrition.php?query=' + encodeURIComponent(foodName))
+    fetch('../api/api_nutrition.php?q=' + encodeURIComponent(foodName))
       .then(function (res) {
+        if (res.status === 429) {
+          alertBox.textContent = 'Please wait 2 seconds before refreshing again. Claim and food details are still shown above.';
+        }
         if (!res.ok) {
           throw new Error('Nutrition API failed');
         }
         return res.json();
       })
       .then(function (data) {
-        var item = data && data.data ? data.data : data;
-        var cal = item.calories_kcal !== undefined ? item.calories_kcal : item.calories;
-        var pro = item.protein_g !== undefined ? item.protein_g : item.protein;
-        var carb = item.carbs_g !== undefined ? item.carbs_g : item.carbs;
-        var fat = item.fat_g !== undefined ? item.fat_g : item.fat;
+        var item = null;
+        if (data && Array.isArray(data.foods) && data.foods.length > 0 && data.foods[0].values) {
+          item = data.foods[0].values;
+        } else if (data && data.data) {
+          item = data.data;
+        } else if (data) {
+          item = data;
+        }
+        var cal = item ? (item.calories_kcal !== undefined ? item.calories_kcal : item.calories) : undefined;
+        var pro = item ? (item.protein_g !== undefined ? item.protein_g : item.protein) : undefined;
+        var carb = item ? (item.carbs_g !== undefined ? item.carbs_g : item.carbs) : undefined;
+        var fat = item ? (item.fat_g !== undefined ? item.fat_g : item.fat) : undefined;
 
-        if (data.error || (cal === undefined && pro === undefined)) {
+        if (!item || data.error || (cal === undefined && pro === undefined)) {
           throw new Error('Empty response');
         }
 
-        document.getElementById('mdCal').textContent = (cal !== null && cal !== undefined ? cal : '-') + ' kcal';
-        document.getElementById('mdPro').textContent = (pro !== null && pro !== undefined ? pro : '-') + ' g';
-        document.getElementById('mdCarb').textContent = (carb !== null && carb !== undefined ? carb : '-') + ' g';
-        document.getElementById('mdFat').textContent = (fat !== null && fat !== undefined ? fat : '-') + ' g';
+        document.getElementById('mdCal').textContent = (cal !== null && cal !== undefined) ? cal + ' kcal' : '-';
+        document.getElementById('mdPro').textContent = (pro !== null && pro !== undefined) ? pro + ' g' : '-';
+        document.getElementById('mdCarb').textContent = (carb !== null && carb !== undefined) ? carb + ' g' : '-';
+        document.getElementById('mdFat').textContent = (fat !== null && fat !== undefined) ? fat + ' g' : '-';
       })
       .catch(function () {
         alertBox.classList.remove('d-none');
+      })
+      .finally(function () {
+        setTimeout(function () {
+          mdBtnNut.disabled = false;
+          mdBtnNut.textContent = 'Refresh via API';
+        }, 800);
       });
   }
 
-  document.getElementById('mdBtnNutrition').addEventListener('click', function () {
+  mdBtnNut.addEventListener('click', function () {
     if (currentMapData.food) {
       fetchModalNutrition(currentMapData.food);
     }
@@ -928,7 +954,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (msgs.length > 0) {
       e.preventDefault();
-      errBox.innerHTML = msgs.join('<br>');
+      errBox.textContent = '';
+      msgs.forEach(function (msg, idx) {
+        if (idx > 0) {
+          errBox.appendChild(document.createElement('br'));
+        }
+        errBox.appendChild(document.createTextNode(msg));
+      });
       errBox.classList.remove('d-none');
     } else {
       errBox.classList.add('d-none');

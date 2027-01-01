@@ -82,12 +82,13 @@ if (isset($_POST['food_id'])) {
 $qty = isset($_POST['requested_qty']) ? trim($_POST['requested_qty']) : '1';
 $notes = isset($_POST['notes']) ? trim($_POST['notes']) : '';
 
-// load all available non-expired food items for dropdown
+// load all available non-expired food items at open hubs for dropdown
 $foods = [];
 $sql_list = "SELECT f.food_id, f.food_name, f.category, f.quantity, f.unit, f.expiry_date, h.hub_name, h.city
              FROM foods f
              LEFT JOIN hubs h ON f.hub_id = h.hub_id
              WHERE f.status = 'Available' AND f.quantity > 0 AND f.expiry_date >= CURDATE()
+               AND (f.hub_id IS NULL OR h.status = 'Open')
              ORDER BY f.expiry_date ASC, f.food_name ASC";
 $res_list = mysqli_query($conn, $sql_list);
 if ($res_list) {
@@ -100,7 +101,7 @@ if ($res_list) {
 $food = null;
 if ($food_id > 0) {
     $sql_food = "SELECT f.*, h.hub_name, h.address, h.city, h.state, h.latitude, h.longitude,
-                        h.operating_hours, h.contact_phone, u.full_name AS donor_name
+                        h.operating_hours, h.contact_phone, h.status AS hub_status, u.full_name AS donor_name
                  FROM foods f
                  LEFT JOIN hubs h ON f.hub_id = h.hub_id
                  LEFT JOIN users u ON f.donor_id = u.user_id
@@ -128,6 +129,10 @@ if ($food_id > 0) {
             $food_warning = 'That food item expired on ' . $food['expiry_date'] . ' and can no longer be claimed.';
             $food = null;
             $food_id = 0;
+        } elseif (!empty($food['hub_id']) && ($food['hub_status'] ?? '') === 'Closed') {
+            $food_warning = 'The pickup hub for that food item is currently Closed. Please select another available item.';
+            $food = null;
+            $food_id = 0;
         }
     }
 }
@@ -136,10 +141,13 @@ if ($food_id > 0) {
 $hub_hours = ($food && !empty($food['operating_hours'])) ? $food['operating_hours'] : '';
 $open_days = get_open_days($hub_hours);
 
-// pick today or next open day as default pickup date
+// pick today or next open day within expiry date as default pickup date
 $default_date = $today;
 for ($i = 0; $i < 7; $i++) {
     $check_date = date('Y-m-d', strtotime('+' . $i . ' day'));
+    if ($food && $check_date > $food['expiry_date']) {
+        break;
+    }
     $check_day = (int) date('w', strtotime($check_date));
     if (in_array($check_day, $open_days, true)) {
         $default_date = $check_date;
@@ -156,8 +164,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($food['status'] !== 'Available') {
             $errors[] = 'Sorry, this food item is no longer available for claiming.';
         }
+        if ((int) $food['quantity'] <= 0) {
+            $errors[] = 'Sorry, this food item is currently out of stock.';
+        }
         if ($food['expiry_date'] < $today) {
             $errors[] = 'This food item expired on ' . $food['expiry_date'] . ' and cannot be claimed.';
+        }
+        if (!empty($food['hub_id']) && ($food['hub_status'] ?? '') === 'Closed') {
+            $errors[] = 'The pickup hub for this food item is currently Closed and cannot accept claims.';
         }
     }
 
@@ -374,7 +388,7 @@ include '../includes/navbar.php';
             <button type="submit" class="btn btn-primary">
               <i class="bi bi-check2-circle me-1"></i>Submit Claim Request
             </button>
-            <a href="../foods/index.php" class="btn btn-outline-secondary">Cancel</a>
+            <a href="my_claims.php" class="btn btn-outline-secondary">Cancel</a>
           </div>
         </form>
       <?php endif; ?>
@@ -625,7 +639,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
       if (messages.length > 0) {
         e.preventDefault();
-        jsErrors.innerHTML = '<strong>Please fix the following errors:</strong><ul class="mb-0 mt-1"><li>' + messages.join('</li><li>') + '</li></ul>';
+        jsErrors.textContent = '';
+        var title = document.createElement('strong');
+        title.textContent = 'Please fix the following errors:';
+        var list = document.createElement('ul');
+        list.className = 'mb-0 mt-1';
+        messages.forEach(function (msg) {
+          var li = document.createElement('li');
+          li.textContent = msg;
+          list.appendChild(li);
+        });
+        jsErrors.appendChild(title);
+        jsErrors.appendChild(list);
         jsErrors.classList.remove('d-none');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
@@ -635,6 +660,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // nutrition API lookup helper
+  var btnNutrition = document.getElementById('btnCheckNutrition');
   function loadNutritionFromApi(foodName) {
     var alertBox = document.getElementById('nutritionAlert');
     var grid = document.getElementById('nutritionGrid');
@@ -642,33 +668,45 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!alertBox) {
       return;
     }
+    alertBox.textContent = 'Nutrition API data could not be loaded right now. Saved food details are still shown below.';
     alertBox.classList.add('d-none');
+    if (btnNutrition) {
+      btnNutrition.disabled = true;
+      btnNutrition.textContent = 'Refreshing...';
+    }
 
-    fetch('../api/api_nutrition.php?query=' + encodeURIComponent(foodName))
+    fetch('../api/api_nutrition.php?q=' + encodeURIComponent(foodName))
       .then(function (res) {
+        if (res.status === 429) {
+          alertBox.textContent = 'Please wait 2 seconds before refreshing again. Saved food details are still shown below.';
+        }
         if (!res.ok) {
           throw new Error('API request failed');
         }
         return res.json();
       })
       .then(function (data) {
-        var item = data;
-        if (data && data.data) {
+        var item = null;
+        if (data && Array.isArray(data.foods) && data.foods.length > 0 && data.foods[0].values) {
+          item = data.foods[0].values;
+        } else if (data && data.data) {
           item = data.data;
+        } else if (data) {
+          item = data;
         }
-        var cal = item.calories_kcal !== undefined ? item.calories_kcal : item.calories;
-        var pro = item.protein_g !== undefined ? item.protein_g : item.protein;
-        var carb = item.carbs_g !== undefined ? item.carbs_g : item.carbs;
-        var fat = item.fat_g !== undefined ? item.fat_g : item.fat;
+        var cal = item ? (item.calories_kcal !== undefined ? item.calories_kcal : item.calories) : undefined;
+        var pro = item ? (item.protein_g !== undefined ? item.protein_g : item.protein) : undefined;
+        var carb = item ? (item.carbs_g !== undefined ? item.carbs_g : item.carbs) : undefined;
+        var fat = item ? (item.fat_g !== undefined ? item.fat_g : item.fat) : undefined;
 
-        if (data.error || (cal === undefined && pro === undefined)) {
+        if (!item || data.error || (cal === undefined && pro === undefined)) {
           throw new Error('No nutrition data returned');
         }
 
-        document.getElementById('valCalories').textContent = (cal !== null && cal !== undefined ? cal : '-') + ' kcal';
-        document.getElementById('valProtein').textContent = (pro !== null && pro !== undefined ? pro : '-') + ' g';
-        document.getElementById('valCarbs').textContent = (carb !== null && carb !== undefined ? carb : '-') + ' g';
-        document.getElementById('valFat').textContent = (fat !== null && fat !== undefined ? fat : '-') + ' g';
+        document.getElementById('valCalories').textContent = (cal !== null && cal !== undefined) ? cal + ' kcal' : '-';
+        document.getElementById('valProtein').textContent = (pro !== null && pro !== undefined) ? pro + ' g' : '-';
+        document.getElementById('valCarbs').textContent = (carb !== null && carb !== undefined) ? carb + ' g' : '-';
+        document.getElementById('valFat').textContent = (fat !== null && fat !== undefined) ? fat + ' g' : '-';
         grid.classList.remove('d-none');
         if (noText) {
           noText.classList.add('d-none');
@@ -676,10 +714,17 @@ document.addEventListener('DOMContentLoaded', function () {
       })
       .catch(function () {
         alertBox.classList.remove('d-none');
+      })
+      .finally(function () {
+        if (btnNutrition) {
+          setTimeout(function () {
+            btnNutrition.disabled = false;
+            btnNutrition.textContent = 'Refresh via API';
+          }, 800);
+        }
       });
   }
 
-  var btnNutrition = document.getElementById('btnCheckNutrition');
   if (btnNutrition) {
     btnNutrition.addEventListener('click', function () {
       loadNutritionFromApi(this.getAttribute('data-food'));

@@ -36,24 +36,28 @@ if ($res_users) {
     $db_warning = 'Some dashboard statistics could not be loaded.';
 }
 
-// 2. food listing counts
+// 2. food listing counts (treat past-expiry Available items as Expired)
 $foods_total = 0;
 $foods_available = 0;
 $foods_reserved = 0;
 $foods_claimed = 0;
 $foods_expired = 0;
-$res_foods = mysqli_query($conn, "SELECT status, COUNT(*) AS cnt FROM foods GROUP BY status");
+$sql_foods = "SELECT CASE WHEN status = 'Available' AND expiry_date < CURDATE() THEN 'Expired' ELSE status END AS eff_status,
+                     COUNT(*) AS cnt
+              FROM foods
+              GROUP BY eff_status";
+$res_foods = mysqli_query($conn, $sql_foods);
 if ($res_foods) {
     while ($row = mysqli_fetch_assoc($res_foods)) {
         $c = (int) $row['cnt'];
         $foods_total += $c;
-        if ($row['status'] === 'Available') {
+        if ($row['eff_status'] === 'Available') {
             $foods_available = $c;
-        } elseif ($row['status'] === 'Reserved') {
+        } elseif ($row['eff_status'] === 'Reserved') {
             $foods_reserved = $c;
-        } elseif ($row['status'] === 'Claimed') {
+        } elseif ($row['eff_status'] === 'Claimed') {
             $foods_claimed = $c;
-        } elseif ($row['status'] === 'Expired') {
+        } elseif ($row['eff_status'] === 'Expired') {
             $foods_expired = $c;
         }
     }
@@ -140,7 +144,8 @@ if ($res_pending) {
 
 // latest 5 food listings
 $latest_foods = [];
-$sql_lfoods = "SELECT food_id, food_name, category, quantity, unit, expiry_date, status
+$sql_lfoods = "SELECT food_id, food_name, category, quantity, unit, expiry_date,
+                      CASE WHEN status = 'Available' AND expiry_date < CURDATE() THEN 'Expired' ELSE status END AS status
                FROM foods
                ORDER BY created_at DESC, food_id DESC
                LIMIT 5";
@@ -171,11 +176,10 @@ $useLeaflet = false;
 include '../includes/navbar.php';
 ?>
 
-<!-- SDG mission header -->
+<!-- Page header -->
 <div class="sdg-banner p-3 p-md-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div>
-      <span class="badge bg-success mb-2">UN SDG 2: Zero Hunger &bull; UN SDG 12: Responsible Consumption</span>
       <h1 class="h3 fw-bold mb-1">FoodBridge Admin Dashboard</h1>
       <p class="text-muted-fb mb-0">
         Welcome, <strong><?php echo htmlspecialchars(current_user_name()); ?></strong>. Monitor surplus food rescue, review community claims, and coordinate local hubs &amp; events.
