@@ -786,9 +786,9 @@ document.addEventListener('DOMContentLoaded', function () {
     mapBox.classList.remove('d-none');
     if (!modalMap) {
       modalMap = L.map('modalMap').setView([lat, lng], 15);
-      var tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
+        attribution: '&copy; OpenStreetMap contributors'
       });
       tiles.on('tileerror', function () {
         mapAlert.classList.remove('d-none');
@@ -883,7 +883,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(function (data) {
           var gLat = data.latitude !== undefined ? data.latitude : data.lat;
           var gLng = data.longitude !== undefined ? data.longitude : (data.lon !== undefined ? data.lon : data.lng);
-          if (data.error || gLat === undefined || gLng === undefined) {
+          if (data.success === false || data.error || gLat === undefined || gLng === undefined) {
             throw new Error('No coords');
           }
           showModalPin(parseFloat(gLat), parseFloat(gLng), currentMapData.hub, currentMapData.address);

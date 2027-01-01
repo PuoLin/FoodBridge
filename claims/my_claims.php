@@ -105,7 +105,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'cancel_claim') {
-        $sql_chk = "SELECT claim_id, food_id, status FROM claims WHERE claim_id = ? AND user_id = ?";
+        $sql_chk = "SELECT c.claim_id, c.food_id, c.status, f.expiry_date
+                    FROM claims c
+                    JOIN foods f ON c.food_id = f.food_id
+                    WHERE c.claim_id = ? AND c.user_id = ?";
         $stmt_chk = mysqli_prepare($conn, $sql_chk);
         mysqli_stmt_bind_param($stmt_chk, 'ii', $claim_id, $user_id);
         mysqli_stmt_execute($stmt_chk);
@@ -124,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_execute($stmt_can);
             mysqli_stmt_close($stmt_can);
 
-            // restore food status to Available if no other Approved or Completed claims exist
+            // restore food status if no other Approved or Completed claims exist
             if ($row_chk['status'] === 'Approved') {
                 $fid = (int) $row_chk['food_id'];
                 $sql_other = "SELECT claim_id FROM claims WHERE food_id = ? AND status IN ('Approved', 'Completed') LIMIT 1";
@@ -136,9 +139,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mysqli_stmt_close($stmt_other);
 
                 if (!$has_other) {
-                    $sql_food_rst = "UPDATE foods SET status = 'Available' WHERE food_id = ? AND status = 'Reserved'";
+                    $restored_status = ($row_chk['expiry_date'] < $today) ? 'Expired' : 'Available';
+                    $sql_food_rst = "UPDATE foods SET status = ? WHERE food_id = ? AND status = 'Reserved'";
                     $stmt_rst = mysqli_prepare($conn, $sql_food_rst);
-                    mysqli_stmt_bind_param($stmt_rst, 'i', $fid);
+                    mysqli_stmt_bind_param($stmt_rst, 'si', $restored_status, $fid);
                     mysqli_stmt_execute($stmt_rst);
                     mysqli_stmt_close($stmt_rst);
                 }
@@ -745,9 +749,9 @@ document.addEventListener('DOMContentLoaded', function () {
     mapBox.classList.remove('d-none');
     if (!modalMap) {
       modalMap = L.map('modalMap').setView([lat, lng], 15);
-      var tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
+        attribution: '&copy; OpenStreetMap contributors'
       });
       tiles.on('tileerror', function () {
         mapAlert.classList.remove('d-none');
@@ -837,7 +841,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(function (data) {
           var gLat = data.latitude !== undefined ? data.latitude : data.lat;
           var gLng = data.longitude !== undefined ? data.longitude : (data.lon !== undefined ? data.lon : data.lng);
-          if (data.error || gLat === undefined || gLng === undefined) {
+          if (data.success === false || data.error || gLat === undefined || gLng === undefined) {
             throw new Error('Missing coords');
           }
           showModalPin(parseFloat(gLat), parseFloat(gLng), currentMapData.hub, currentMapData.address);

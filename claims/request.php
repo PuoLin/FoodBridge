@@ -19,6 +19,8 @@ $food_warning = '';
 $food_id = 0;
 if (isset($_GET['food_id'])) {
     $food_id = (int) $_GET['food_id'];
+} elseif (isset($_GET['id'])) {
+    $food_id = (int) $_GET['id'];
 }
 if (isset($_POST['food_id'])) {
     $food_id = (int) $_POST['food_id'];
@@ -29,12 +31,12 @@ $qty = isset($_POST['requested_qty']) ? trim($_POST['requested_qty']) : '1';
 $pickup_date = isset($_POST['pickup_date']) ? trim($_POST['pickup_date']) : $today;
 $notes = isset($_POST['notes']) ? trim($_POST['notes']) : '';
 
-// load all available food items for dropdown
+// load all available non-expired food items for dropdown
 $foods = [];
 $sql_list = "SELECT f.food_id, f.food_name, f.category, f.quantity, f.unit, f.expiry_date, h.hub_name, h.city
              FROM foods f
              LEFT JOIN hubs h ON f.hub_id = h.hub_id
-             WHERE f.status = 'Available'
+             WHERE f.status = 'Available' AND f.quantity > 0 AND f.expiry_date >= CURDATE()
              ORDER BY f.expiry_date ASC, f.food_name ASC";
 $res_list = mysqli_query($conn, $sql_list);
 if ($res_list) {
@@ -62,10 +64,20 @@ if ($food_id > 0) {
     if (!$food) {
         $food_warning = 'The selected food item was not found. Please select an available item below.';
         $food_id = 0;
-    } elseif ($food['status'] !== 'Available' && $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $food_warning = 'That food listing is currently ' . $food['status'] . '. Please select an available item below.';
-        $food = null;
-        $food_id = 0;
+    } elseif ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        if ($food['status'] !== 'Available') {
+            $food_warning = 'That food listing is currently ' . $food['status'] . '. Please select an available item below.';
+            $food = null;
+            $food_id = 0;
+        } elseif ((int) $food['quantity'] <= 0) {
+            $food_warning = 'That food listing is currently out of stock. Please select another available item.';
+            $food = null;
+            $food_id = 0;
+        } elseif ($food['expiry_date'] < $today) {
+            $food_warning = 'That food item expired on ' . $food['expiry_date'] . ' and can no longer be claimed.';
+            $food = null;
+            $food_id = 0;
+        }
     }
 }
 
@@ -327,7 +339,14 @@ include '../includes/navbar.php';
             <strong>Donor:</strong> <?php echo htmlspecialchars($food['donor_name'] ?? 'Community Donor'); ?>
           </div>
           <div class="col-sm-6">
-            <strong>Pickup Hub:</strong> <?php echo htmlspecialchars($food['hub_name'] ?? 'Direct Arrangement'); ?>
+            <strong>Pickup Hub:</strong>
+            <?php if (!empty($food['hub_id']) && !empty($food['hub_name'])): ?>
+              <a href="../hubs/detail.php?id=<?php echo (int) $food['hub_id']; ?>" class="text-decoration-none fw-semibold">
+                <?php echo htmlspecialchars($food['hub_name']); ?>
+              </a>
+            <?php else: ?>
+              <?php echo htmlspecialchars($food['hub_name'] ?? 'Direct Arrangement'); ?>
+            <?php endif; ?>
           </div>
           <?php if (!empty($food['address'])): ?>
             <div class="col-12">
@@ -420,7 +439,7 @@ include '../includes/navbar.php';
           data-lat="<?php echo htmlspecialchars($food['latitude'] ?? ''); ?>"
           data-lng="<?php echo htmlspecialchars($food['longitude'] ?? ''); ?>"
           data-hub="<?php echo htmlspecialchars($food['hub_name'] ?? 'Pickup Location'); ?>"
-          data-address="<?php echo htmlspecialchars(trim(($food['address'] ?? '') . ' ' . ($food['city'] ?? '') . ' ' . ($food['state'] ?? ''))); ?>"
+          data-address="<?php echo htmlspecialchars(trim(($food['address'] ?? '') . ', ' . ($food['city'] ?? '') . ', ' . ($food['state'] ?? ''), ', ')); ?>"
           data-has-nutrition="<?php echo $has_nutrition ? '1' : '0'; ?>"
         ></div>
       </div>
@@ -558,9 +577,9 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     var map = L.map('pickupMap').setView([lat, lng], 15);
-    var tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap'
+      attribution: '&copy; OpenStreetMap contributors'
     });
     tiles.on('tileerror', function () {
       mapAlert.classList.remove('d-none');
@@ -603,7 +622,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(function (data) {
           var gLat = data.latitude !== undefined ? data.latitude : data.lat;
           var gLng = data.longitude !== undefined ? data.longitude : (data.lon !== undefined ? data.lon : data.lng);
-          if (data.error || gLat === undefined || gLng === undefined) {
+          if (data.success === false || data.error || gLat === undefined || gLng === undefined) {
             throw new Error('Invalid coordinates');
           }
           renderMapPin(parseFloat(gLat), parseFloat(gLng), hubName, addressText);
