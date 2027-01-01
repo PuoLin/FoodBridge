@@ -101,15 +101,15 @@ if ($res_hubs) {
 
 $events_total = 0;
 $events_open = 0;
-$res_events = mysqli_query($conn, "SELECT status, COUNT(*) AS cnt FROM events GROUP BY status");
-if ($res_events) {
-    while ($row = mysqli_fetch_assoc($res_events)) {
-        $c = (int) $row['cnt'];
-        $events_total += $c;
-        if ($row['status'] === 'Open') {
-            $events_open = $c;
-        }
-    }
+$res_events = mysqli_query(
+    $conn,
+    "SELECT COUNT(*) AS total_cnt,
+            SUM(CASE WHEN status = 'Open' AND event_date >= CURDATE() THEN 1 ELSE 0 END) AS open_cnt
+     FROM events"
+);
+if ($res_events && ($erow = mysqli_fetch_assoc($res_events))) {
+    $events_total = (int) $erow['total_cnt'];
+    $events_open = (int) ($erow['open_cnt'] ?? 0);
 } else {
     $db_warning = 'Some dashboard statistics could not be loaded.';
 }
