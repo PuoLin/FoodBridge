@@ -67,6 +67,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (strlen($remarks) > 255) {
                 $errors[] = 'Admin remarks must be 255 characters or fewer.';
             }
+            if ($new_status === 'Approved' && ($row_chk['expiry_date'] < $today || $row_chk['food_status'] === 'Expired')) {
+                $errors[] = 'Cannot approve this claim because the food item is expired (' . $row_chk['expiry_date'] . ').';
+            }
 
             // check stock before approving or completing a claim
             $old_status = $row_chk['status'];
@@ -100,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // update food remaining stock and status
                     $fid = (int) $row_chk['food_id'];
                     if ($new_qty > 0) {
-                        if ($row_chk['expiry_date'] < $today) {
+                        if ($row_chk['expiry_date'] < $today || $row_chk['food_status'] === 'Expired') {
                             $food_status = 'Expired';
                         } else {
                             $food_status = 'Available';
@@ -742,7 +745,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var alertBox = document.getElementById('mdNutritionAlert');
     alertBox.classList.add('d-none');
 
-    fetch('../api/api_nutrition.php?query=' + encodeURIComponent(foodName))
+    fetch('../api/api_nutrition.php?q=' + encodeURIComponent(foodName))
       .then(function (res) {
         if (!res.ok) {
           throw new Error('Nutrition API failed');
@@ -750,20 +753,27 @@ document.addEventListener('DOMContentLoaded', function () {
         return res.json();
       })
       .then(function (data) {
-        var item = data && data.data ? data.data : data;
-        var cal = item.calories_kcal !== undefined ? item.calories_kcal : item.calories;
-        var pro = item.protein_g !== undefined ? item.protein_g : item.protein;
-        var carb = item.carbs_g !== undefined ? item.carbs_g : item.carbs;
-        var fat = item.fat_g !== undefined ? item.fat_g : item.fat;
+        var item = null;
+        if (data && Array.isArray(data.foods) && data.foods.length > 0 && data.foods[0].values) {
+          item = data.foods[0].values;
+        } else if (data && data.data) {
+          item = data.data;
+        } else if (data) {
+          item = data;
+        }
+        var cal = item ? (item.calories_kcal !== undefined ? item.calories_kcal : item.calories) : undefined;
+        var pro = item ? (item.protein_g !== undefined ? item.protein_g : item.protein) : undefined;
+        var carb = item ? (item.carbs_g !== undefined ? item.carbs_g : item.carbs) : undefined;
+        var fat = item ? (item.fat_g !== undefined ? item.fat_g : item.fat) : undefined;
 
-        if (data.error || (cal === undefined && pro === undefined)) {
+        if (!item || data.error || (cal === undefined && pro === undefined)) {
           throw new Error('Empty response');
         }
 
-        document.getElementById('mdCal').textContent = (cal !== null && cal !== undefined ? cal : '-') + ' kcal';
-        document.getElementById('mdPro').textContent = (pro !== null && pro !== undefined ? pro : '-') + ' g';
-        document.getElementById('mdCarb').textContent = (carb !== null && carb !== undefined ? carb : '-') + ' g';
-        document.getElementById('mdFat').textContent = (fat !== null && fat !== undefined ? fat : '-') + ' g';
+        document.getElementById('mdCal').textContent = (cal !== null && cal !== undefined) ? cal + ' kcal' : '-';
+        document.getElementById('mdPro').textContent = (pro !== null && pro !== undefined) ? pro + ' g' : '-';
+        document.getElementById('mdCarb').textContent = (carb !== null && carb !== undefined) ? carb + ' g' : '-';
+        document.getElementById('mdFat').textContent = (fat !== null && fat !== undefined) ? fat + ' g' : '-';
       })
       .catch(function () {
         alertBox.classList.remove('d-none');
@@ -931,7 +941,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (msgs.length > 0) {
       e.preventDefault();
-      errBox.innerHTML = msgs.join('<br>');
+      errBox.textContent = '';
+      msgs.forEach(function (msg, idx) {
+        if (idx > 0) {
+          errBox.appendChild(document.createElement('br'));
+        }
+        errBox.appendChild(document.createTextNode(msg));
+      });
       errBox.classList.remove('d-none');
     } else {
       errBox.classList.add('d-none');

@@ -88,7 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $edit_notes = isset($_POST['notes']) ? trim($_POST['notes']) : '';
 
         // fetch claim belonging to logged-in user
-        $sql_chk = "SELECT c.claim_id, c.status, f.food_name, f.quantity, f.unit, f.expiry_date, h.operating_hours
+        $sql_chk = "SELECT c.claim_id, c.status, f.food_name, f.quantity, f.unit, f.expiry_date,
+                           f.status AS food_status, h.operating_hours
                     FROM claims c
                     JOIN foods f ON c.food_id = f.food_id
                     LEFT JOIN hubs h ON f.hub_id = h.hub_id
@@ -104,6 +105,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'Claim record not found or you do not have permission to edit it.';
         } elseif ($row_chk['status'] !== 'Pending') {
             $errors[] = 'Only Pending claims can be edited.';
+        } elseif ($row_chk['food_status'] !== 'Available' || (int) $row_chk['quantity'] <= 0) {
+            $errors[] = 'This food listing is no longer available to edit. You may cancel this claim instead.';
+        } elseif ($row_chk['expiry_date'] < $today) {
+            $errors[] = 'This food item expired on ' . $row_chk['expiry_date'] . ' and can no longer be edited.';
         } else {
             $edit_open_id = $claim_id;
             $edit_food_name = $row_chk['food_name'];
@@ -132,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($edit_date < $today) {
                         $errors[] = 'Pickup date cannot be in the past.';
                     }
-                    if ($edit_expiry >= $today && $edit_date > $edit_expiry) {
+                    if ($edit_date > $edit_expiry) {
                         $errors[] = 'Pickup date cannot be after the food expiry date (' . $edit_expiry . ').';
                     }
                     // check if hub is open on the chosen day
@@ -797,7 +802,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var alertBox = document.getElementById('mdNutritionAlert');
     alertBox.classList.add('d-none');
 
-    fetch('../api/api_nutrition.php?query=' + encodeURIComponent(foodName))
+    fetch('../api/api_nutrition.php?q=' + encodeURIComponent(foodName))
       .then(function (res) {
         if (!res.ok) {
           throw new Error('Nutrition API failed');
@@ -805,20 +810,27 @@ document.addEventListener('DOMContentLoaded', function () {
         return res.json();
       })
       .then(function (data) {
-        var item = data && data.data ? data.data : data;
-        var cal = item.calories_kcal !== undefined ? item.calories_kcal : item.calories;
-        var pro = item.protein_g !== undefined ? item.protein_g : item.protein;
-        var carb = item.carbs_g !== undefined ? item.carbs_g : item.carbs;
-        var fat = item.fat_g !== undefined ? item.fat_g : item.fat;
+        var item = null;
+        if (data && Array.isArray(data.foods) && data.foods.length > 0 && data.foods[0].values) {
+          item = data.foods[0].values;
+        } else if (data && data.data) {
+          item = data.data;
+        } else if (data) {
+          item = data;
+        }
+        var cal = item ? (item.calories_kcal !== undefined ? item.calories_kcal : item.calories) : undefined;
+        var pro = item ? (item.protein_g !== undefined ? item.protein_g : item.protein) : undefined;
+        var carb = item ? (item.carbs_g !== undefined ? item.carbs_g : item.carbs) : undefined;
+        var fat = item ? (item.fat_g !== undefined ? item.fat_g : item.fat) : undefined;
 
-        if (data.error || (cal === undefined && pro === undefined)) {
+        if (!item || data.error || (cal === undefined && pro === undefined)) {
           throw new Error('No data');
         }
 
-        document.getElementById('mdCal').textContent = (cal !== null && cal !== undefined ? cal : '-') + ' kcal';
-        document.getElementById('mdPro').textContent = (pro !== null && pro !== undefined ? pro : '-') + ' g';
-        document.getElementById('mdCarb').textContent = (carb !== null && carb !== undefined ? carb : '-') + ' g';
-        document.getElementById('mdFat').textContent = (fat !== null && fat !== undefined ? fat : '-') + ' g';
+        document.getElementById('mdCal').textContent = (cal !== null && cal !== undefined) ? cal + ' kcal' : '-';
+        document.getElementById('mdPro').textContent = (pro !== null && pro !== undefined) ? pro + ' g' : '-';
+        document.getElementById('mdCarb').textContent = (carb !== null && carb !== undefined) ? carb + ' g' : '-';
+        document.getElementById('mdFat').textContent = (fat !== null && fat !== undefined) ? fat + ' g' : '-';
       })
       .catch(function () {
         alertBox.classList.remove('d-none');
@@ -1057,7 +1069,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (msgs.length > 0) {
       e.preventDefault();
-      errBox.innerHTML = msgs.join('<br>');
+      errBox.textContent = '';
+      msgs.forEach(function (msg, idx) {
+        if (idx > 0) {
+          errBox.appendChild(document.createElement('br'));
+        }
+        errBox.appendChild(document.createTextNode(msg));
+      });
       errBox.classList.remove('d-none');
     } else {
       errBox.classList.add('d-none');
