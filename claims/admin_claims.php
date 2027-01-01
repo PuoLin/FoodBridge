@@ -38,7 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $new_status = isset($_POST['new_status']) ? trim($_POST['new_status']) : '';
         $remarks = isset($_POST['admin_remarks']) ? trim($_POST['admin_remarks']) : '';
 
-        $sql_chk = "SELECT c.claim_id, c.food_id, c.status, f.food_name, f.expiry_date, u.full_name
+        $sql_chk = "SELECT c.claim_id, c.food_id, c.requested_qty, c.status,
+                           f.food_name, f.quantity AS food_qty, f.unit, f.status AS food_status, f.expiry_date,
+                           u.full_name
                     FROM claims c
                     JOIN foods f ON c.food_id = f.food_id
                     JOIN users u ON c.user_id = u.user_id
@@ -66,6 +68,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = 'Admin remarks must be 255 characters or fewer.';
             }
 
+            // check stock before approving or completing a claim
+            $old_status = $row_chk['status'];
+            $claim_qty = (int) $row_chk['requested_qty'];
+            $food_qty = (int) $row_chk['food_qty'];
+            $old_holds = ($old_status === 'Approved' || $old_status === 'Completed');
+            $new_holds = ($new_status === 'Approved' || $new_status === 'Completed');
+            $new_qty = $food_qty;
+
+            if (!$old_holds && $new_holds) {
+                if ($claim_qty > $food_qty) {
+                    $errors[] = 'Not enough stock left for this claim (requested ' . $claim_qty . ' ' . $row_chk['unit'] . ', only ' . $food_qty . ' ' . $row_chk['unit'] . ' remaining).';
+                } else {
+                    $new_qty = $food_qty - $claim_qty;
+                }
+            } elseif ($old_holds && !$new_holds) {
+                $new_qty = $food_qty + $claim_qty;
+            }
+
             if (empty($errors)) {
                 $remarks_val = $remarks !== '' ? $remarks : null;
                 $sql_upd = "UPDATE claims
@@ -77,14 +97,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (mysqli_stmt_execute($stmt_upd)) {
                     mysqli_stmt_close($stmt_upd);
 
-                    // sync linked food item status
+                    // update food remaining stock and status
                     $fid = (int) $row_chk['food_id'];
-                    if ($new_status === 'Completed') {
-                        $food_status = 'Claimed';
-                    } elseif ($new_status === 'Approved') {
-                        $food_status = 'Reserved';
+                    if ($new_qty > 0) {
+                        if ($row_chk['expiry_date'] < $today) {
+                            $food_status = 'Expired';
+                        } else {
+                            $food_status = 'Available';
+                        }
                     } else {
-                        // check remaining active approved or completed claims on this food
+                        // check remaining active claims when stock reaches 0
                         $has_completed = false;
                         $has_approved = false;
                         $sql_rem = "SELECT status FROM claims WHERE food_id = ? AND status IN ('Approved', 'Completed')";
@@ -101,20 +123,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                         mysqli_stmt_close($stmt_rem);
 
-                        if ($has_completed) {
-                            $food_status = 'Claimed';
-                        } elseif ($has_approved) {
+                        if ($has_approved) {
                             $food_status = 'Reserved';
+                        } elseif ($has_completed) {
+                            $food_status = 'Claimed';
                         } elseif ($row_chk['expiry_date'] < $today) {
                             $food_status = 'Expired';
                         } else {
-                            $food_status = 'Available';
+                            $food_status = 'Claimed';
                         }
                     }
 
-                    $sql_f = "UPDATE foods SET status = ? WHERE food_id = ?";
+                    $sql_f = "UPDATE foods SET quantity = ?, status = ? WHERE food_id = ?";
                     $stmt_f = mysqli_prepare($conn, $sql_f);
-                    mysqli_stmt_bind_param($stmt_f, 'si', $food_status, $fid);
+                    mysqli_stmt_bind_param($stmt_f, 'isi', $new_qty, $food_status, $fid);
                     mysqli_stmt_execute($stmt_f);
                     mysqli_stmt_close($stmt_f);
 
@@ -131,7 +153,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($claim_id <= 0) {
             $errors[] = 'Invalid claim ID provided for deletion.';
         } else {
-            $sql_chk = "SELECT c.claim_id, c.food_id, c.status, f.expiry_date
+            $sql_chk = "SELECT c.claim_id, c.food_id, c.requested_qty, c.status,
+                               f.quantity AS food_qty, f.expiry_date
                         FROM claims c
                         JOIN foods f ON c.food_id = f.food_id
                         WHERE c.claim_id = ?";
@@ -152,39 +175,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (mysqli_stmt_execute($stmt_del)) {
                     mysqli_stmt_close($stmt_del);
 
-                    // refresh linked food status if an Approved or Completed claim was removed
+                    // restore food stock and status if an Approved or Completed claim was removed
                     if ($row_chk['status'] === 'Approved' || $row_chk['status'] === 'Completed') {
                         $fid = (int) $row_chk['food_id'];
-                        $has_completed = false;
-                        $has_approved = false;
-
-                        $sql_rem = "SELECT status FROM claims WHERE food_id = ? AND status IN ('Approved', 'Completed')";
-                        $stmt_rem = mysqli_prepare($conn, $sql_rem);
-                        mysqli_stmt_bind_param($stmt_rem, 'i', $fid);
-                        mysqli_stmt_execute($stmt_rem);
-                        $res_rem = mysqli_stmt_get_result($stmt_rem);
-                        while ($rem = mysqli_fetch_assoc($res_rem)) {
-                            if ($rem['status'] === 'Completed') {
-                                $has_completed = true;
-                            } elseif ($rem['status'] === 'Approved') {
-                                $has_approved = true;
-                            }
-                        }
-                        mysqli_stmt_close($stmt_rem);
-
-                        if ($has_completed) {
-                            $food_status = 'Claimed';
-                        } elseif ($has_approved) {
-                            $food_status = 'Reserved';
-                        } elseif ($row_chk['expiry_date'] < $today) {
+                        $new_qty = (int) $row_chk['food_qty'] + (int) $row_chk['requested_qty'];
+                        if ($row_chk['expiry_date'] < $today) {
                             $food_status = 'Expired';
                         } else {
                             $food_status = 'Available';
                         }
 
-                        $sql_f = "UPDATE foods SET status = ? WHERE food_id = ?";
+                        $sql_f = "UPDATE foods SET quantity = ?, status = ? WHERE food_id = ?";
                         $stmt_f = mysqli_prepare($conn, $sql_f);
-                        mysqli_stmt_bind_param($stmt_f, 'si', $food_status, $fid);
+                        mysqli_stmt_bind_param($stmt_f, 'isi', $new_qty, $food_status, $fid);
                         mysqli_stmt_execute($stmt_f);
                         mysqli_stmt_close($stmt_f);
                     }
@@ -675,7 +678,7 @@ include '../includes/navbar.php';
               </option>
             <?php endforeach; ?>
           </select>
-          <div class="form-text">Approved sets food to Reserved; Completed sets food to Claimed.</div>
+          <div class="form-text">Approving deducts stock. Food stays Available while stock remains, and changes to Reserved or Claimed when stock reaches 0.</div>
         </div>
 
         <div class="mb-2">

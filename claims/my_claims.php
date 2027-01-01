@@ -168,7 +168,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'cancel_claim') {
-        $sql_chk = "SELECT c.claim_id, c.food_id, c.status, f.expiry_date
+        $sql_chk = "SELECT c.claim_id, c.food_id, c.requested_qty, c.status,
+                           f.quantity AS food_qty, f.expiry_date
                     FROM claims c
                     JOIN foods f ON c.food_id = f.food_id
                     WHERE c.claim_id = ? AND c.user_id = ?";
@@ -190,25 +191,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_execute($stmt_can);
             mysqli_stmt_close($stmt_can);
 
-            // restore food status if no other Approved or Completed claims exist
+            // restore food stock and status if an Approved claim was cancelled
             if ($row_chk['status'] === 'Approved') {
                 $fid = (int) $row_chk['food_id'];
-                $sql_other = "SELECT claim_id FROM claims WHERE food_id = ? AND status IN ('Approved', 'Completed') LIMIT 1";
-                $stmt_other = mysqli_prepare($conn, $sql_other);
-                mysqli_stmt_bind_param($stmt_other, 'i', $fid);
-                mysqli_stmt_execute($stmt_other);
-                $res_other = mysqli_stmt_get_result($stmt_other);
-                $has_other = mysqli_fetch_assoc($res_other);
-                mysqli_stmt_close($stmt_other);
-
-                if (!$has_other) {
-                    $restored_status = ($row_chk['expiry_date'] < $today) ? 'Expired' : 'Available';
-                    $sql_food_rst = "UPDATE foods SET status = ? WHERE food_id = ? AND status = 'Reserved'";
-                    $stmt_rst = mysqli_prepare($conn, $sql_food_rst);
-                    mysqli_stmt_bind_param($stmt_rst, 'si', $restored_status, $fid);
-                    mysqli_stmt_execute($stmt_rst);
-                    mysqli_stmt_close($stmt_rst);
+                $new_qty = (int) $row_chk['food_qty'] + (int) $row_chk['requested_qty'];
+                if ($row_chk['expiry_date'] < $today) {
+                    $restored_status = 'Expired';
+                } else {
+                    $restored_status = 'Available';
                 }
+
+                $sql_food_rst = "UPDATE foods SET quantity = ?, status = ? WHERE food_id = ?";
+                $stmt_rst = mysqli_prepare($conn, $sql_food_rst);
+                mysqli_stmt_bind_param($stmt_rst, 'isi', $new_qty, $restored_status, $fid);
+                mysqli_stmt_execute($stmt_rst);
+                mysqli_stmt_close($stmt_rst);
             }
 
             set_flash('success', 'Claim #' . $claim_id . ' has been cancelled.');
@@ -216,7 +213,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     } elseif ($action === 'complete_claim') {
-        $sql_chk = "SELECT claim_id, food_id, status FROM claims WHERE claim_id = ? AND user_id = ?";
+        $sql_chk = "SELECT c.claim_id, c.food_id, c.status, f.quantity AS food_qty, f.expiry_date
+                    FROM claims c
+                    JOIN foods f ON c.food_id = f.food_id
+                    WHERE c.claim_id = ? AND c.user_id = ?";
         $stmt_chk = mysqli_prepare($conn, $sql_chk);
         mysqli_stmt_bind_param($stmt_chk, 'ii', $claim_id, $user_id);
         mysqli_stmt_execute($stmt_chk);
@@ -235,10 +235,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_execute($stmt_done);
             mysqli_stmt_close($stmt_done);
 
+            // only mark food as Claimed when remaining stock is 0 and no other Approved claim waits for pickup
             $fid = (int) $row_chk['food_id'];
-            $sql_f = "UPDATE foods SET status = 'Claimed' WHERE food_id = ?";
+            $rem_qty = (int) $row_chk['food_qty'];
+            if ($rem_qty > 0) {
+                if ($row_chk['expiry_date'] < $today) {
+                    $food_status = 'Expired';
+                } else {
+                    $food_status = 'Available';
+                }
+            } else {
+                $sql_other = "SELECT claim_id FROM claims WHERE food_id = ? AND status = 'Approved' LIMIT 1";
+                $stmt_other = mysqli_prepare($conn, $sql_other);
+                mysqli_stmt_bind_param($stmt_other, 'i', $fid);
+                mysqli_stmt_execute($stmt_other);
+                $res_other = mysqli_stmt_get_result($stmt_other);
+                $has_approved = mysqli_fetch_assoc($res_other);
+                mysqli_stmt_close($stmt_other);
+
+                if ($has_approved) {
+                    $food_status = 'Reserved';
+                } else {
+                    $food_status = 'Claimed';
+                }
+            }
+
+            $sql_f = "UPDATE foods SET status = ? WHERE food_id = ?";
             $stmt_f = mysqli_prepare($conn, $sql_f);
-            mysqli_stmt_bind_param($stmt_f, 'i', $fid);
+            mysqli_stmt_bind_param($stmt_f, 'si', $food_status, $fid);
             mysqli_stmt_execute($stmt_f);
             mysqli_stmt_close($stmt_f);
 
