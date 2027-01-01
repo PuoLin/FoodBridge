@@ -1,12 +1,13 @@
 <?php
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/event_save.php';
 
 $id = (int) ($_GET['id'] ?? 0);
 
 // Load event details
 $stmt = mysqli_prepare($conn, "
-    SELECT e.*, h.hub_name
+    SELECT e.*, h.hub_name, (e.event_date < CURDATE()) AS is_past
     FROM events e
     LEFT JOIN hubs h ON e.hub_id = h.hub_id
     WHERE e.event_id = ?
@@ -39,6 +40,7 @@ $volunteerRoles = [
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_login();
+    check_event_csrf('detail.php?id=' . $id);
     $action = $_POST['action'] ?? '';
     $uid = current_user_id();
 
@@ -48,47 +50,85 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $roleNote = 'General Helper';
         }
 
-        // Check if event is closed
-        if ($event['status'] === 'Cancelled' || $event['status'] === 'Completed') {
-            set_flash('warning', 'Volunteer sign-up is closed for this event.');
-            header('Location: detail.php?id=' . $id);
-            exit;
-        }
+        // lock event row so two users cannot overbook at same time
+        mysqli_begin_transaction($conn);
+        try {
+            $lockStmt = mysqli_prepare($conn, "
+                SELECT status, max_volunteers, (event_date < CURDATE()) AS is_past
+                FROM events
+                WHERE event_id = ?
+                FOR UPDATE
+            ");
+            mysqli_stmt_bind_param($lockStmt, 'i', $id);
+            mysqli_stmt_execute($lockStmt);
+            $lockedEvent = mysqli_fetch_assoc(mysqli_stmt_get_result($lockStmt));
+            mysqli_stmt_close($lockStmt);
 
-        // Checking for Duplicate-join
-        $stmt = mysqli_prepare($conn, "SELECT volunteer_id FROM event_volunteers WHERE event_id = ? AND user_id = ?");
-        mysqli_stmt_bind_param($stmt, 'ii', $id, $uid);
-        mysqli_stmt_execute($stmt);
-        $already = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
-        mysqli_stmt_close($stmt);
+            if (!$lockedEvent) {
+                mysqli_rollback($conn);
+                set_flash('warning', 'Event not found.');
+                header('Location: ' . base_url('events/index.php'));
+                exit;
+            }
 
-        if ($already) {
-            set_flash('warning', 'You have already joined this event as a volunteer.');
-            header('Location: detail.php?id=' . $id);
-            exit;
-        }
+            if ((int) $lockedEvent['is_past'] === 1) {
+                mysqli_rollback($conn);
+                set_flash('warning', 'Volunteer sign-up is closed for past events.');
+                header('Location: detail.php?id=' . $id);
+                exit;
+            }
 
-        if ($volCount >= (int) $event['max_volunteers'] || $event['status'] === 'Full') {
-            set_flash('warning', 'This event has already reached its maximum volunteer capacity.');
-            header('Location: detail.php?id=' . $id);
-            exit;
-        }
+            if ($lockedEvent['status'] === 'Cancelled' || $lockedEvent['status'] === 'Completed') {
+                mysqli_rollback($conn);
+                set_flash('warning', 'Volunteer sign-up is closed for this event.');
+                header('Location: detail.php?id=' . $id);
+                exit;
+            }
 
-        $stmt = mysqli_prepare($conn, "INSERT INTO event_volunteers (event_id, user_id, role_note) VALUES (?, ?, ?)");
-        mysqli_stmt_bind_param($stmt, 'iis', $id, $uid, $roleNote);
-        if (mysqli_stmt_execute($stmt)) {
-            mysqli_stmt_close($stmt);
+            // check duplicate join
+            $dupStmt = mysqli_prepare($conn, "SELECT volunteer_id FROM event_volunteers WHERE event_id = ? AND user_id = ?");
+            mysqli_stmt_bind_param($dupStmt, 'ii', $id, $uid);
+            mysqli_stmt_execute($dupStmt);
+            $already = mysqli_fetch_assoc(mysqli_stmt_get_result($dupStmt));
+            mysqli_stmt_close($dupStmt);
 
-            if ($volCount + 1 >= (int) $event['max_volunteers'] && $event['status'] === 'Open') {
+            if ($already) {
+                mysqli_rollback($conn);
+                set_flash('warning', 'You have already joined this event as a volunteer.');
+                header('Location: detail.php?id=' . $id);
+                exit;
+            }
+
+            // count volunteers again inside lock
+            $cntStmt = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM event_volunteers WHERE event_id = ?");
+            mysqli_stmt_bind_param($cntStmt, 'i', $id);
+            mysqli_stmt_execute($cntStmt);
+            $currentVols = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($cntStmt))['total'];
+            mysqli_stmt_close($cntStmt);
+
+            if ($currentVols >= (int) $lockedEvent['max_volunteers'] || $lockedEvent['status'] === 'Full') {
+                mysqli_rollback($conn);
+                set_flash('warning', 'This event has already reached its maximum volunteer capacity.');
+                header('Location: detail.php?id=' . $id);
+                exit;
+            }
+
+            $insStmt = mysqli_prepare($conn, "INSERT INTO event_volunteers (event_id, user_id, role_note) VALUES (?, ?, ?)");
+            mysqli_stmt_bind_param($insStmt, 'iis', $id, $uid, $roleNote);
+            mysqli_stmt_execute($insStmt);
+            mysqli_stmt_close($insStmt);
+
+            if ($currentVols + 1 >= (int) $lockedEvent['max_volunteers'] && $lockedEvent['status'] === 'Open') {
                 $upStmt = mysqli_prepare($conn, "UPDATE events SET status = 'Full' WHERE event_id = ?");
                 mysqli_stmt_bind_param($upStmt, 'i', $id);
                 mysqli_stmt_execute($upStmt);
                 mysqli_stmt_close($upStmt);
             }
 
+            mysqli_commit($conn);
             set_flash('success', 'Thank you! You are now registered as a volunteer.');
-        } else {
-            mysqli_stmt_close($stmt);
+        } catch (mysqli_sql_exception $ex) {
+            mysqli_rollback($conn);
             set_flash('danger', 'Could not register right now. Please try again.');
         }
 
@@ -97,22 +137,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'withdraw') {
-        $stmt = mysqli_prepare($conn, "DELETE FROM event_volunteers WHERE event_id = ? AND user_id = ?");
-        mysqli_stmt_bind_param($stmt, 'ii', $id, $uid);
-        mysqli_stmt_execute($stmt);
-        $removed = mysqli_stmt_affected_rows($stmt);
-        mysqli_stmt_close($stmt);
+        mysqli_begin_transaction($conn);
+        try {
+            $lockStmt = mysqli_prepare($conn, "
+                SELECT status, max_volunteers, (event_date < CURDATE()) AS is_past
+                FROM events
+                WHERE event_id = ?
+                FOR UPDATE
+            ");
+            mysqli_stmt_bind_param($lockStmt, 'i', $id);
+            mysqli_stmt_execute($lockStmt);
+            $lockedEvent = mysqli_fetch_assoc(mysqli_stmt_get_result($lockStmt));
+            mysqli_stmt_close($lockStmt);
 
-        if ($removed > 0) {
-            if ($event['status'] === 'Full' && ($volCount - 1) < (int) $event['max_volunteers']) {
-                $upStmt = mysqli_prepare($conn, "UPDATE events SET status = 'Open' WHERE event_id = ?");
-                mysqli_stmt_bind_param($upStmt, 'i', $id);
-                mysqli_stmt_execute($upStmt);
-                mysqli_stmt_close($upStmt);
+            if (!$lockedEvent || (int) $lockedEvent['is_past'] === 1 || $lockedEvent['status'] === 'Completed') {
+                mysqli_rollback($conn);
+                set_flash('warning', 'You cannot withdraw from a past or completed event.');
+                header('Location: detail.php?id=' . $id);
+                exit;
             }
-            set_flash('info', 'You have withdrawn from volunteering for this event.');
-        } else {
-            set_flash('warning', 'You are not currently registered for this event.');
+
+            $delStmt = mysqli_prepare($conn, "DELETE FROM event_volunteers WHERE event_id = ? AND user_id = ?");
+            mysqli_stmt_bind_param($delStmt, 'ii', $id, $uid);
+            mysqli_stmt_execute($delStmt);
+            $removed = mysqli_stmt_affected_rows($delStmt);
+            mysqli_stmt_close($delStmt);
+
+            if ($removed > 0) {
+                $cntStmt = mysqli_prepare($conn, "SELECT COUNT(*) AS total FROM event_volunteers WHERE event_id = ?");
+                mysqli_stmt_bind_param($cntStmt, 'i', $id);
+                mysqli_stmt_execute($cntStmt);
+                $remainingVols = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($cntStmt))['total'];
+                mysqli_stmt_close($cntStmt);
+
+                if ($lockedEvent['status'] === 'Full' && $remainingVols < (int) $lockedEvent['max_volunteers']) {
+                    $upStmt = mysqli_prepare($conn, "UPDATE events SET status = 'Open' WHERE event_id = ?");
+                    mysqli_stmt_bind_param($upStmt, 'i', $id);
+                    mysqli_stmt_execute($upStmt);
+                    mysqli_stmt_close($upStmt);
+                }
+
+                mysqli_commit($conn);
+                set_flash('info', 'You have withdrawn from volunteering for this event.');
+            } else {
+                mysqli_rollback($conn);
+                set_flash('warning', 'You are not currently registered for this event.');
+            }
+        } catch (mysqli_sql_exception $ex) {
+            mysqli_rollback($conn);
+            set_flash('danger', 'Could not withdraw right now. Please try again.');
         }
 
         header('Location: detail.php?id=' . $id);
@@ -154,6 +227,7 @@ if (is_admin()) {
 $maxVol = max(1, (int) $event['max_volunteers']);
 $percent = min(100, (int) round(($volCount / $maxVol) * 100));
 $hasLocation = $event['latitude'] !== null && $event['longitude'] !== null;
+$isPastEvent = ((int) $event['is_past'] === 1);
 
 $pageTitle = $event['title'] . ' — FoodBridge';
 $activeNav = 'events';
@@ -262,11 +336,16 @@ require_once __DIR__ . '/../includes/navbar.php';
           &middot; Joined <?= date('d M Y', strtotime($myVolunteer['joined_at'])) ?>
         </div>
       </div>
-      <?php if ($event['status'] !== 'Completed'): ?>
+      <?php if ($event['status'] !== 'Completed' && !$isPastEvent): ?>
         <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#withdrawModal">
           Withdraw
         </button>
       <?php endif; ?>
+    </div>
+
+  <?php elseif ($isPastEvent): ?>
+    <div class="alert alert-secondary mb-0">
+      Volunteer registration is closed because this event has already passed.
     </div>
 
   <?php elseif ($event['status'] === 'Cancelled' || $event['status'] === 'Completed'): ?>
@@ -281,6 +360,7 @@ require_once __DIR__ . '/../includes/navbar.php';
 
   <?php else: ?>
     <form method="post" class="row g-3 align-items-end needs-validation" novalidate>
+      <input type="hidden" name="csrf_token" value="<?= e(event_csrf_token()) ?>">
       <input type="hidden" name="action" value="join">
       <div class="col-md-7">
         <label for="role_note" class="form-label fw-semibold small">Preferred Role</label>
@@ -360,6 +440,7 @@ require_once __DIR__ . '/../includes/navbar.php';
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Keep My Spot</button>
           <form method="post">
+            <input type="hidden" name="csrf_token" value="<?= e(event_csrf_token()) ?>">
             <input type="hidden" name="action" value="withdraw">
             <button type="submit" class="btn btn-danger">Yes, Withdraw</button>
           </form>
@@ -381,7 +462,10 @@ document.addEventListener('DOMContentLoaded', function () {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
-  L.marker([eventLat, eventLng]).addTo(map).bindPopup('<strong>' + eventPopup + '</strong>').openPopup();
+  // safe popup text
+  const popupEl = document.createElement('strong');
+  popupEl.textContent = eventPopup;
+  L.marker([eventLat, eventLng]).addTo(map).bindPopup(popupEl).openPopup();
 });
 </script>
 <?php endif; ?>

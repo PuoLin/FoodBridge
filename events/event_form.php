@@ -15,6 +15,7 @@ $endVal = $event['end_time'] !== '' ? substr($event['end_time'], 0, 5) : '';
 <?php endforeach; ?>
 
 <form method="post" class="needs-validation" novalidate>
+  <input type="hidden" name="csrf_token" value="<?= e(event_csrf_token()) ?>">
   <div class="row g-3">
     <div class="col-12">
       <label for="title" class="form-label fw-semibold small">Event Title</label>

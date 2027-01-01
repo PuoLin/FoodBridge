@@ -24,6 +24,7 @@ $event = [
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    check_event_csrf('add.php');
     $event = read_event_form();
     $errors = check_event_form($event, $conn);
 

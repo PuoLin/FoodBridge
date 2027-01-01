@@ -1,5 +1,24 @@
 <?php
-// Shared helper functions for events/add.php and events/edit.php
+// Helper functions for events pages
+
+function event_csrf_token()
+{
+    if (empty($_SESSION['event_csrf_token'])) {
+        $_SESSION['event_csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['event_csrf_token'];
+}
+
+function check_event_csrf($redirectUrl)
+{
+    $posted = $_POST['csrf_token'] ?? '';
+    $saved = $_SESSION['event_csrf_token'] ?? '';
+    if (!is_string($posted) || $saved === '' || !hash_equals($saved, $posted)) {
+        set_flash('danger', 'Form session expired. Please try again.');
+        header('Location: ' . $redirectUrl);
+        exit;
+    }
+}
 
 function read_event_form()
 {

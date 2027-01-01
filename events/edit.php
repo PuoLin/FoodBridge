@@ -29,6 +29,7 @@ $savedTitle = $event['title'];
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    check_event_csrf('edit.php?id=' . $id);
     // 1. Delete Event (confirmed via Bootstrap modal)
     if (isset($_POST['delete_event'])) {
         $stmt = mysqli_prepare($conn, "DELETE FROM events WHERE event_id = ?");
@@ -141,6 +142,7 @@ require_once __DIR__ . '/../includes/navbar.php';
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Cancel</button>
         <form method="post">
+          <input type="hidden" name="csrf_token" value="<?= e(event_csrf_token()) ?>">
           <button type="submit" name="delete_event" value="1" class="btn btn-danger">Yes, Delete Event</button>
         </form>
       </div>
