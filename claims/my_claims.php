@@ -13,6 +13,58 @@ if (!is_logged_in()) {
 $user_id = current_user_id();
 $today = date('Y-m-d');
 $errors = [];
+$day_names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// find which weekdays a hub is open from its operating_hours text (0=Sun ... 6=Sat)
+function get_open_days($hours)
+{
+    $all_days = [0, 1, 2, 3, 4, 5, 6];
+    $text = strtolower(trim((string) $hours));
+    if ($text === '') {
+        return $all_days;
+    }
+    if (strpos($text, 'daily') !== false || strpos($text, 'every day') !== false || strpos($text, 'everyday') !== false) {
+        return $all_days;
+    }
+
+    $text = str_replace(['–', '—', ' to '], ['-', '-', '-'], $text);
+    $day_map = ['sun' => 0, 'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6];
+    $days = [];
+
+    if (strpos($text, 'weekday') !== false) {
+        $days = [1, 2, 3, 4, 5];
+    }
+    if (strpos($text, 'weekend') !== false) {
+        $days[] = 0;
+        $days[] = 6;
+    }
+
+    // match day ranges like Mon-Sat or Tue-Sun
+    if (preg_match_all('/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s*-\s*(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/', $text, $ranges, PREG_SET_ORDER)) {
+        foreach ($ranges as $r) {
+            $d = $day_map[$r[1]];
+            $end = $day_map[$r[2]];
+            while (true) {
+                $days[] = $d;
+                if ($d === $end) {
+                    break;
+                }
+                $d = ($d + 1) % 7;
+            }
+            $text = str_replace($r[0], ' ', $text);
+        }
+    }
+
+    // match single days like Mon, Wed, Fri
+    if (preg_match_all('/\b(sun|mon|tue|wed|thu|fri|sat)(?:day|sday|nesday|rsday|urday)?\b/', $text, $singles)) {
+        foreach ($singles[1] as $s) {
+            $days[] = $day_map[$s];
+        }
+    }
+
+    $days = array_values(array_unique($days));
+    return empty($days) ? $all_days : $days;
+}
 
 // preserved values if edit validation fails
 $edit_open_id = 0;
@@ -22,6 +74,8 @@ $edit_expiry = '';
 $edit_qty = '';
 $edit_date = '';
 $edit_notes = '';
+$edit_open_days = '0,1,2,3,4,5,6';
+$edit_hours = '';
 
 // handle user claim updates
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -34,9 +88,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $edit_notes = isset($_POST['notes']) ? trim($_POST['notes']) : '';
 
         // fetch claim belonging to logged-in user
-        $sql_chk = "SELECT c.claim_id, c.status, f.food_name, f.quantity, f.unit, f.expiry_date
+        $sql_chk = "SELECT c.claim_id, c.status, f.food_name, f.quantity, f.unit, f.expiry_date, h.operating_hours
                     FROM claims c
                     JOIN foods f ON c.food_id = f.food_id
+                    LEFT JOIN hubs h ON f.hub_id = h.hub_id
                     WHERE c.claim_id = ? AND c.user_id = ?";
         $stmt_chk = mysqli_prepare($conn, $sql_chk);
         mysqli_stmt_bind_param($stmt_chk, 'ii', $claim_id, $user_id);
@@ -54,6 +109,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $edit_food_name = $row_chk['food_name'];
             $edit_max_qty = (int) $row_chk['quantity'];
             $edit_expiry = $row_chk['expiry_date'];
+            $edit_hours = $row_chk['operating_hours'] ?? '';
+            $allowed_days = get_open_days($edit_hours);
+            $edit_open_days = implode(',', $allowed_days);
 
             if ($edit_qty === '' || !ctype_digit($edit_qty)) {
                 $errors[] = 'Requested quantity must be a whole number.';
@@ -76,6 +134,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     if ($edit_expiry >= $today && $edit_date > $edit_expiry) {
                         $errors[] = 'Pickup date cannot be after the food expiry date (' . $edit_expiry . ').';
+                    }
+                    // check if hub is open on the chosen day
+                    $picked_day = (int) date('w', strtotime($edit_date));
+                    if (!in_array($picked_day, $allowed_days, true)) {
+                        $errors[] = 'Pickup date cannot be on a ' . $day_names[$picked_day] . ' because this hub is closed (' . $edit_hours . ').';
                     }
                 }
             }
@@ -464,6 +527,8 @@ include '../includes/navbar.php';
                       data-unit="<?php echo htmlspecialchars($c['unit']); ?>"
                       data-pickup="<?php echo htmlspecialchars($c['pickup_date']); ?>"
                       data-expiry="<?php echo htmlspecialchars($c['expiry_date']); ?>"
+                      data-hours="<?php echo htmlspecialchars($c['operating_hours'] ?? ''); ?>"
+                      data-open-days="<?php echo htmlspecialchars(implode(',', get_open_days($c['operating_hours'] ?? ''))); ?>"
                       data-notes="<?php echo htmlspecialchars($c['notes'] ?? ''); ?>"
                     >
                       Edit
@@ -626,8 +691,14 @@ include '../includes/navbar.php';
               max="<?php echo htmlspecialchars($edit_expiry); ?>"
             <?php endif; ?>
             value="<?php echo htmlspecialchars($edit_date); ?>"
+            data-open-days="<?php echo htmlspecialchars($edit_open_days); ?>"
+            data-hours="<?php echo htmlspecialchars($edit_hours); ?>"
             required
           >
+          <div class="invalid-feedback" id="edDateError">The hub is closed on the selected day.</div>
+          <div class="form-text" id="edDateHelp">
+            <?php echo $edit_hours !== '' ? 'Hub operating hours: ' . htmlspecialchars($edit_hours) : ''; ?>
+          </div>
         </div>
 
         <div class="mb-2">
@@ -856,6 +927,40 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   });
 
+  // check if chosen date matches hub operating days
+  var dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function getClosedDayMessage(dateInput) {
+    if (!dateInput || dateInput.value === '') {
+      return '';
+    }
+    var rawDays = dateInput.getAttribute('data-open-days') || '0,1,2,3,4,5,6';
+    var openDays = rawDays.split(',').map(function (n) { return parseInt(n, 10); });
+    var parts = dateInput.value.split('-');
+    var d = new Date(parts[0], parts[1] - 1, parts[2]);
+    if (openDays.indexOf(d.getDay()) === -1) {
+      var hoursText = dateInput.getAttribute('data-hours') || '';
+      var msg = 'Pickup date cannot be on a ' + dayNames[d.getDay()] + ' because this hub is closed';
+      if (hoursText !== '') {
+        msg += ' (' + hoursText + ')';
+      }
+      return msg + '.';
+    }
+    return '';
+  }
+
+  // warn right away when a closed day is picked in edit modal
+  var edDateEl = document.getElementById('edDate');
+  var edDateErr = document.getElementById('edDateError');
+  edDateEl.addEventListener('change', function () {
+    var closedMsg = getClosedDayMessage(this);
+    if (closedMsg !== '') {
+      edDateErr.textContent = closedMsg;
+      this.classList.add('is-invalid');
+    } else {
+      this.classList.remove('is-invalid');
+    }
+  });
+
   // populate edit modal
   var editButtons = document.querySelectorAll('.btn-edit');
   editButtons.forEach(function (btn) {
@@ -863,7 +968,9 @@ document.addEventListener('DOMContentLoaded', function () {
       var maxQty = this.getAttribute('data-max');
       var unit = this.getAttribute('data-unit');
       var expiry = this.getAttribute('data-expiry');
-      var minDate = document.getElementById('edDate').getAttribute('min');
+      var hours = this.getAttribute('data-hours') || '';
+      var openDays = this.getAttribute('data-open-days') || '0,1,2,3,4,5,6';
+      var minDate = edDateEl.getAttribute('min');
 
       document.getElementById('editJsErrors').classList.add('d-none');
       document.getElementById('edClaimId').value = this.getAttribute('data-id');
@@ -871,11 +978,15 @@ document.addEventListener('DOMContentLoaded', function () {
       document.getElementById('edQty').value = this.getAttribute('data-qty');
       document.getElementById('edQty').setAttribute('max', maxQty);
       document.getElementById('edQtyHelp').textContent = 'Available stock: ' + maxQty + ' ' + unit;
-      document.getElementById('edDate').value = this.getAttribute('data-pickup');
+      edDateEl.classList.remove('is-invalid');
+      edDateEl.value = this.getAttribute('data-pickup');
+      edDateEl.setAttribute('data-hours', hours);
+      edDateEl.setAttribute('data-open-days', openDays);
+      document.getElementById('edDateHelp').textContent = hours !== '' ? 'Hub operating hours: ' + hours : '';
       if (expiry >= minDate) {
-        document.getElementById('edDate').setAttribute('max', expiry);
+        edDateEl.setAttribute('max', expiry);
       } else {
-        document.getElementById('edDate').removeAttribute('max');
+        edDateEl.removeAttribute('max');
       }
       document.getElementById('edNotes').value = this.getAttribute('data-notes');
     });
@@ -907,6 +1018,12 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       if (maxD && dateEl.value > maxD) {
         msgs.push('Pickup date cannot be after expiry (' + maxD + ').');
+      }
+      var closedMsg = getClosedDayMessage(dateEl);
+      if (closedMsg !== '') {
+        msgs.push(closedMsg);
+        edDateErr.textContent = closedMsg;
+        dateEl.classList.add('is-invalid');
       }
     }
 

@@ -14,6 +14,58 @@ $user_id = current_user_id();
 $today = date('Y-m-d');
 $errors = [];
 $food_warning = '';
+$day_names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// find which weekdays a hub is open from its operating_hours text (0=Sun ... 6=Sat)
+function get_open_days($hours)
+{
+    $all_days = [0, 1, 2, 3, 4, 5, 6];
+    $text = strtolower(trim((string) $hours));
+    if ($text === '') {
+        return $all_days;
+    }
+    if (strpos($text, 'daily') !== false || strpos($text, 'every day') !== false || strpos($text, 'everyday') !== false) {
+        return $all_days;
+    }
+
+    $text = str_replace(['–', '—', ' to '], ['-', '-', '-'], $text);
+    $day_map = ['sun' => 0, 'mon' => 1, 'tue' => 2, 'wed' => 3, 'thu' => 4, 'fri' => 5, 'sat' => 6];
+    $days = [];
+
+    if (strpos($text, 'weekday') !== false) {
+        $days = [1, 2, 3, 4, 5];
+    }
+    if (strpos($text, 'weekend') !== false) {
+        $days[] = 0;
+        $days[] = 6;
+    }
+
+    // match day ranges like Mon-Sat or Tue-Sun
+    if (preg_match_all('/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s*-\s*(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/', $text, $ranges, PREG_SET_ORDER)) {
+        foreach ($ranges as $r) {
+            $d = $day_map[$r[1]];
+            $end = $day_map[$r[2]];
+            while (true) {
+                $days[] = $d;
+                if ($d === $end) {
+                    break;
+                }
+                $d = ($d + 1) % 7;
+            }
+            $text = str_replace($r[0], ' ', $text);
+        }
+    }
+
+    // match single days like Mon, Wed, Fri
+    if (preg_match_all('/\b(sun|mon|tue|wed|thu|fri|sat)(?:day|sday|nesday|rsday|urday)?\b/', $text, $singles)) {
+        foreach ($singles[1] as $s) {
+            $days[] = $day_map[$s];
+        }
+    }
+
+    $days = array_values(array_unique($days));
+    return empty($days) ? $all_days : $days;
+}
 
 // read selected food_id from URL or form
 $food_id = 0;
@@ -28,7 +80,6 @@ if (isset($_POST['food_id'])) {
 
 // default or preserved form values
 $qty = isset($_POST['requested_qty']) ? trim($_POST['requested_qty']) : '1';
-$pickup_date = isset($_POST['pickup_date']) ? trim($_POST['pickup_date']) : $today;
 $notes = isset($_POST['notes']) ? trim($_POST['notes']) : '';
 
 // load all available non-expired food items for dropdown
@@ -81,6 +132,22 @@ if ($food_id > 0) {
     }
 }
 
+// get hub open days for selected food
+$hub_hours = ($food && !empty($food['operating_hours'])) ? $food['operating_hours'] : '';
+$open_days = get_open_days($hub_hours);
+
+// pick today or next open day as default pickup date
+$default_date = $today;
+for ($i = 0; $i < 7; $i++) {
+    $check_date = date('Y-m-d', strtotime('+' . $i . ' day'));
+    $check_day = (int) date('w', strtotime($check_date));
+    if (in_array($check_day, $open_days, true)) {
+        $default_date = $check_date;
+        break;
+    }
+}
+$pickup_date = isset($_POST['pickup_date']) ? trim($_POST['pickup_date']) : $default_date;
+
 // handle claim submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($food_id <= 0 || !$food) {
@@ -119,6 +186,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($food && $food['expiry_date'] >= $today && $pickup_date > $food['expiry_date']) {
                 $errors[] = 'Pickup date cannot be after the food expiry date (' . $food['expiry_date'] . ').';
+            }
+            // check if hub is open on the chosen day
+            $picked_day = (int) date('w', strtotime($pickup_date));
+            if ($food && !in_array($picked_day, $open_days, true)) {
+                $errors[] = 'Pickup date cannot be on a ' . $day_names[$picked_day] . ' because this hub is closed (' . $hub_hours . ').';
             }
         }
     }
@@ -270,13 +342,19 @@ include '../includes/navbar.php';
                 max="<?php echo htmlspecialchars($food['expiry_date']); ?>"
               <?php endif; ?>
               value="<?php echo htmlspecialchars($pickup_date); ?>"
+              data-open-days="<?php echo htmlspecialchars(implode(',', $open_days)); ?>"
+              data-hours="<?php echo htmlspecialchars($hub_hours); ?>"
               required
             >
-            <?php if ($food): ?>
-              <div class="form-text">
-                Must be picked up on or before expiry date: <strong><?php echo htmlspecialchars($food['expiry_date']); ?></strong>
-              </div>
-            <?php endif; ?>
+            <div class="invalid-feedback" id="pickupDateError">The hub is closed on the selected day.</div>
+            <div class="form-text">
+              <?php if ($hub_hours !== ''): ?>
+                Hub operating hours: <strong><?php echo htmlspecialchars($hub_hours); ?></strong>.
+              <?php endif; ?>
+              <?php if ($food): ?>
+                Must be picked up on or before expiry date: <strong><?php echo htmlspecialchars($food['expiry_date']); ?></strong>.
+              <?php endif; ?>
+            </div>
           </div>
 
           <div class="mb-3">
@@ -461,6 +539,42 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  // check if chosen date matches hub operating days
+  var dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function getClosedDayMessage(dateInput) {
+    if (!dateInput || dateInput.value === '') {
+      return '';
+    }
+    var rawDays = dateInput.getAttribute('data-open-days') || '0,1,2,3,4,5,6';
+    var openDays = rawDays.split(',').map(function (n) { return parseInt(n, 10); });
+    var parts = dateInput.value.split('-');
+    var d = new Date(parts[0], parts[1] - 1, parts[2]);
+    if (openDays.indexOf(d.getDay()) === -1) {
+      var hoursText = dateInput.getAttribute('data-hours') || '';
+      var msg = 'Pickup date cannot be on a ' + dayNames[d.getDay()] + ' because this hub is closed';
+      if (hoursText !== '') {
+        msg += ' (' + hoursText + ')';
+      }
+      return msg + '.';
+    }
+    return '';
+  }
+
+  // warn right away when a closed day is picked
+  var dateField = document.getElementById('pickup_date');
+  var dateErrorEl = document.getElementById('pickupDateError');
+  if (dateField) {
+    dateField.addEventListener('change', function () {
+      var closedMsg = getClosedDayMessage(this);
+      if (closedMsg !== '') {
+        dateErrorEl.textContent = closedMsg;
+        this.classList.add('is-invalid');
+      } else {
+        this.classList.remove('is-invalid');
+      }
+    });
+  }
+
   // client-side form validation
   var claimForm = document.getElementById('claimForm');
   var jsErrors = document.getElementById('jsErrors');
@@ -496,6 +610,12 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (maxDate && dateInput.value > maxDate) {
           messages.push('Pickup date cannot be after the food expiry date (' + maxDate + ').');
+        }
+        var closedMsg = getClosedDayMessage(dateInput);
+        if (closedMsg !== '') {
+          messages.push(closedMsg);
+          dateErrorEl.textContent = closedMsg;
+          dateInput.classList.add('is-invalid');
         }
       }
 
