@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/event_save.php';
 
 // Seng Ren - Community events list and filter
 // get search and filter values.
@@ -20,13 +21,20 @@ if ($dateFilter !== 'all') {
 // 2. Query matching events with volunteer count using a prepared statement
 $like = '%' . $q . '%';
 $sql = "
-    SELECT e.*, COUNT(ev.volunteer_id) AS volunteer_count
+    SELECT e.*, (e.event_date < CURDATE()) AS is_past, COUNT(ev.volunteer_id) AS volunteer_count
     FROM events e
     LEFT JOIN event_volunteers ev ON e.event_id = ev.event_id
     WHERE (e.title LIKE ? OR e.location_name LIKE ? OR e.address LIKE ?)
       AND (? = '' OR e.city = ?)
-      AND (? = '' OR e.status = ?)
 ";
+
+if ($status === 'Completed') {
+    $sql .= " AND (e.status = 'Completed' OR (e.status IN ('Open', 'Full') AND e.event_date < CURDATE())) ";
+} elseif ($status === 'Open' || $status === 'Full') {
+    $sql .= " AND e.status = ? AND e.event_date >= CURDATE() ";
+} elseif ($status === 'Cancelled') {
+    $sql .= " AND e.status = 'Cancelled' ";
+}
 
 if ($dateFilter === 'upcoming') {
     $sql .= " AND e.event_date >= CURDATE() ";
@@ -38,7 +46,11 @@ $sql .= "
 ";
 
 $stmt = mysqli_prepare($conn, $sql);
-mysqli_stmt_bind_param($stmt, 'sssssss', $like, $like, $like, $city, $city, $status, $status);
+if ($status === 'Open' || $status === 'Full') {
+    mysqli_stmt_bind_param($stmt, 'ssssss', $like, $like, $like, $city, $city, $status);
+} else {
+    mysqli_stmt_bind_param($stmt, 'sssss', $like, $like, $like, $city, $city);
+}
 mysqli_stmt_execute($stmt);
 $result = mysqli_stmt_get_result($stmt);
 
@@ -162,12 +174,13 @@ require_once __DIR__ . '/../includes/navbar.php';
         $volCount = (int) $event['volunteer_count'];
         $maxVol = max(1, (int) $event['max_volunteers']);
         $percent = min(100, (int) round(($volCount / $maxVol) * 100));
+        $shownStatus = display_event_status($event);
       ?>
       <div class="col-md-6">
         <div class="card card-fb card-fb-hover p-4 h-100 d-flex flex-column">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="badge <?= e(status_badge_class($event['status'])) ?>">
-              <?= e($event['status']) ?>
+            <span class="badge <?= e(status_badge_class($shownStatus)) ?>">
+              <?= e($shownStatus) ?>
             </span>
             <span class="small text-muted-fb">
               <i class="bi bi-calendar3 me-1"></i><?= date('d M Y', strtotime($event['event_date'])) ?>
