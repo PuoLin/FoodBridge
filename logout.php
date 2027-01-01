@@ -7,5 +7,5 @@ session_unset();
 session_regenerate_id(true);
 
 set_flash('success', 'You have been logged out.');
-header('Location: ' . base_url('login.php'));
+header('Location: ' . base_url('index.php'));
 exit;
