@@ -155,6 +155,7 @@ if ($res_lfoods) {
 $upcoming_events = [];
 $sql_uevents = "SELECT event_id, title, event_date, start_time, location_name, city, status
                 FROM events
+                WHERE event_date >= CURDATE()
                 ORDER BY event_date ASC, start_time ASC
                 LIMIT 5";
 $res_uevents = mysqli_query($conn, $sql_uevents);
@@ -421,7 +422,11 @@ include '../includes/navbar.php';
               <?php foreach ($upcoming_events as $ev): ?>
                 <tr>
                   <td class="ps-3">
-                    <div class="fw-semibold"><?php echo htmlspecialchars($ev['title']); ?></div>
+                    <div class="fw-semibold">
+                      <a href="../events/detail.php?id=<?php echo (int) $ev['event_id']; ?>" class="text-decoration-none">
+                        <?php echo htmlspecialchars($ev['title']); ?>
+                      </a>
+                    </div>
                     <div class="small text-muted-fb"><?php echo htmlspecialchars($ev['location_name']); ?></div>
                   </td>
                   <td><?php echo htmlspecialchars($ev['event_date']); ?></td>

@@ -382,7 +382,7 @@ include '../includes/navbar.php';
 <!-- Search, filter & sort form -->
 <div class="card card-fb p-3 mb-4">
   <form method="get" action="admin_claims.php" class="row g-2 align-items-end">
-    <div class="col-lg-3">
+    <div class="col-12 col-md-8 col-lg-5">
       <label for="search" class="form-label small fw-semibold mb-1">Search</label>
       <input
         type="text"
@@ -393,7 +393,7 @@ include '../includes/navbar.php';
         value="<?php echo htmlspecialchars($search); ?>"
       >
     </div>
-    <div class="col-sm-6 col-lg-2">
+    <div class="col-sm-6 col-md-4 col-lg-3">
       <label for="status" class="form-label small fw-semibold mb-1">Claim Status</label>
       <select name="status" id="status" class="form-select">
         <option value="">All Statuses</option>
@@ -404,7 +404,7 @@ include '../includes/navbar.php';
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-sm-6 col-lg-2">
+    <div class="col-sm-6 col-md-4 col-lg-4">
       <label for="category" class="form-label small fw-semibold mb-1">Category</label>
       <select name="category" id="category" class="form-select">
         <option value="">All Categories</option>
@@ -415,7 +415,7 @@ include '../includes/navbar.php';
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-sm-6 col-lg-2">
+    <div class="col-sm-6 col-md-4 col-lg-5">
       <label for="hub_id" class="form-label small fw-semibold mb-1">Hub</label>
       <select name="hub_id" id="hub_id" class="form-select">
         <option value="0">All Hubs</option>
@@ -426,17 +426,17 @@ include '../includes/navbar.php';
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-sm-6 col-lg-3 d-flex gap-2 align-items-end">
-      <div class="flex-grow-1">
-        <label for="sort" class="form-label small fw-semibold mb-1">Sort</label>
-        <select name="sort" id="sort" class="form-select">
-          <option value="newest" <?php echo ($sort === 'newest') ? 'selected' : ''; ?>>Newest</option>
-          <option value="oldest" <?php echo ($sort === 'oldest') ? 'selected' : ''; ?>>Oldest</option>
-          <option value="pending_first" <?php echo ($sort === 'pending_first') ? 'selected' : ''; ?>>Pending First</option>
-        </select>
-      </div>
-      <button type="submit" class="btn btn-primary">Filter</button>
-      <a href="admin_claims.php" class="btn btn-outline-secondary">Reset</a>
+    <div class="col-sm-6 col-md-4 col-lg-4">
+      <label for="sort" class="form-label small fw-semibold mb-1">Sort</label>
+      <select name="sort" id="sort" class="form-select">
+        <option value="newest" <?php echo ($sort === 'newest') ? 'selected' : ''; ?>>Newest</option>
+        <option value="oldest" <?php echo ($sort === 'oldest') ? 'selected' : ''; ?>>Oldest</option>
+        <option value="pending_first" <?php echo ($sort === 'pending_first') ? 'selected' : ''; ?>>Pending First</option>
+      </select>
+    </div>
+    <div class="col-12 col-lg-3 d-flex gap-2">
+      <button type="submit" class="btn btn-primary flex-fill">Filter</button>
+      <a href="admin_claims.php" class="btn btn-outline-secondary flex-fill">Reset</a>
     </div>
   </form>
 </div>
@@ -786,9 +786,9 @@ document.addEventListener('DOMContentLoaded', function () {
     mapBox.classList.remove('d-none');
     if (!modalMap) {
       modalMap = L.map('modalMap').setView([lat, lng], 15);
-      var tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
+        attribution: '&copy; OpenStreetMap contributors'
       });
       tiles.on('tileerror', function () {
         mapAlert.classList.remove('d-none');
@@ -883,7 +883,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(function (data) {
           var gLat = data.latitude !== undefined ? data.latitude : data.lat;
           var gLng = data.longitude !== undefined ? data.longitude : (data.lon !== undefined ? data.lon : data.lng);
-          if (data.error || gLat === undefined || gLng === undefined) {
+          if (data.success === false || data.error || gLat === undefined || gLng === undefined) {
             throw new Error('No coords');
           }
           showModalPin(parseFloat(gLat), parseFloat(gLng), currentMapData.hub, currentMapData.address);
