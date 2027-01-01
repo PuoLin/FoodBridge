@@ -98,7 +98,8 @@ if ($status !== 200 || $body === false) {
     nutrition_error(502, 'Cannot reach USDA. Please try later.');
 }
 $data = json_decode($body, true);
-if (!is_array($data['foods'] ?? null) || !array_is_list($data['foods'])) {
+// A JSON list must have consecutive numeric keys, including the empty list.
+if (!is_array($data['foods'] ?? null) || array_values($data['foods']) !== $data['foods']) {
     nutrition_error(502, 'USDA returned an unexpected response.');
 }
 

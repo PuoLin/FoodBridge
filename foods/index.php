@@ -19,7 +19,9 @@ $stmt = mysqli_prepare($conn, "SELECT f.*, h.hub_name, h.city,
     AND (? = 0 OR f.hub_id = ?) AND (? = 1 OR f.quantity > 0)
     HAVING (? = '' OR display_status = ?)
     ORDER BY f.expiry_date, f.food_id DESC");
-mysqli_stmt_execute($stmt, [$today, $q, $category, $category, $hub, $hub, (int)is_admin(), $status, $status]);
+$admin = (int)is_admin();
+mysqli_stmt_bind_param($stmt, 'ssssiiiss', $today, $q, $category, $category, $hub, $hub, $admin, $status, $status);
+mysqli_stmt_execute($stmt);
 $foods = mysqli_stmt_get_result($stmt);
 require __DIR__ . '/../includes/navbar.php';
 ?>

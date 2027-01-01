@@ -10,7 +10,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $stmt = mysqli_prepare($conn, "SELECT hub_id, hub_name, city, status FROM hubs
     WHERE status='Open' OR hub_id=? ORDER BY hub_name");
-mysqli_stmt_execute($stmt, [$saved['hub_id']]);
+mysqli_stmt_bind_param($stmt, 'i', $saved['hub_id']);
+mysqli_stmt_execute($stmt);
 $hubs = mysqli_stmt_get_result($stmt);
 $title = $id ? 'Edit Food' : 'Donate Food';
 $pageTitle = $title . ' | FoodBridge';

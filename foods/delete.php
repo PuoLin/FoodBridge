@@ -24,7 +24,8 @@ try {
         food_redirect('warning', 'Cannot delete a listing with claim history.', 'edit.php?id=' . $id);
     }
     $stmt = mysqli_prepare($conn, 'DELETE FROM foods WHERE food_id=?');
-    mysqli_stmt_execute($stmt, [$id]);
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
     mysqli_commit($conn);
     food_redirect('success', 'Food listing deleted.');
 } catch (mysqli_sql_exception $error) {

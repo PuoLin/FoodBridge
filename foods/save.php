@@ -72,7 +72,8 @@ try {
     }
     if ($hubId !== null) {
         $stmt = mysqli_prepare($conn, 'SELECT status FROM hubs WHERE hub_id=? FOR UPDATE');
-        mysqli_stmt_execute($stmt, [$hubId]);
+        mysqli_stmt_bind_param($stmt, 'i', $hubId);
+        mysqli_stmt_execute($stmt);
         $hub = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         if (!$hub || ($hub['status'] !== 'Open' && $hubId !== (int)$saved['hub_id'])) {
             $errors[] = 'Select an open hub or community pickup.';
@@ -83,23 +84,24 @@ try {
         return;
     }
 
-    $params = [$food['food_name'], $food['category'], $food['quantity'], $food['unit'],
-        $food['expiry_date'], $hubId, $food['pickup_notes'], $food['usda_fdc_id'],
-        $food['calories_kcal'], $food['protein_g'], $food['carbs_g'], $food['fat_g']];
     if ($id) {
         // Donor and status are deliberately excluded from admin edits.
         $sql = 'UPDATE foods SET food_name=?, category=?, quantity=?, unit=?, expiry_date=?,
             hub_id=?, pickup_notes=?, usda_fdc_id=?, calories_kcal=?, protein_g=?, carbs_g=?, fat_g=?
             WHERE food_id=?';
-        $params[] = $id;
+        $recordId = $id;
     } else {
         $sql = 'INSERT INTO foods (food_name, category, quantity, unit, expiry_date,
             hub_id, pickup_notes, usda_fdc_id, calories_kcal, protein_g, carbs_g, fat_g, donor_id)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)';
-        $params[] = current_user_id();
+        $recordId = current_user_id();
     }
     $stmt = mysqli_prepare($conn, $sql);
-    mysqli_stmt_execute($stmt, $params);
+    mysqli_stmt_bind_param($stmt, 'ssississddddi',
+        $food['food_name'], $food['category'], $food['quantity'], $food['unit'],
+        $food['expiry_date'], $hubId, $food['pickup_notes'], $food['usda_fdc_id'],
+        $food['calories_kcal'], $food['protein_g'], $food['carbs_g'], $food['fat_g'], $recordId);
+    mysqli_stmt_execute($stmt);
     $savedId = $id ?: mysqli_insert_id($conn);
     mysqli_commit($conn);
     food_redirect('success', $id ? 'Food updated.' : 'Thank you for sharing food with your community!',

@@ -7,7 +7,9 @@ $stmt = mysqli_prepare($conn, "SELECT f.*, u.full_name, h.hub_name, h.address, h
         AND c.status IN ('Pending','Approved')) AS requested
     FROM foods f JOIN users u ON u.user_id=f.donor_id
     LEFT JOIN hubs h ON h.hub_id=f.hub_id WHERE f.food_id=?");
-mysqli_stmt_execute($stmt, [current_user_id(), $id]);
+$viewerId = current_user_id();
+mysqli_stmt_bind_param($stmt, 'ii', $viewerId, $id);
+mysqli_stmt_execute($stmt);
 $food = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 $available = $food && $food['status'] === 'Available' && $food['quantity'] > 0 && $food['expiry_date'] >= $today;
 if (!$food || (!$available && !is_admin())) {
