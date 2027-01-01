@@ -15,6 +15,8 @@ if (session_status() === PHP_SESSION_NONE) {
 $conn = mysqli_connect(DB_HOST, DB_USER, DB_PASS, DB_NAME) or die('Database connection failed: ' . mysqli_connect_error());
 
 mysqli_set_charset($conn, 'utf8mb4');
+date_default_timezone_set('Asia/Kuala_Lumpur');
+mysqli_query($conn, "SET SESSION time_zone = '+08:00'");
 
 // Build full URL using BASE_URL 
 function base_url($path = '')
