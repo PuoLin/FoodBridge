@@ -6,7 +6,7 @@ $pageTitle = 'FoodBridge — Home';
 $activeNav = 'home';
 
 // 1. Get live summary counts from MySQL
-$foodRes = mysqli_query($conn, "SELECT COUNT(*) AS total FROM foods WHERE status = 'Available'");
+$foodRes = mysqli_query($conn, "SELECT COUNT(*) AS total FROM foods WHERE status = 'Available' AND quantity > 0 AND expiry_date >= CURDATE()");
 $foodCount = mysqli_fetch_assoc($foodRes)['total'];
 
 $hubRes = mysqli_query($conn, "SELECT COUNT(*) AS total FROM hubs WHERE status = 'Open'");
@@ -24,7 +24,7 @@ $latestFoodsSql = "
            f.expiry_date, f.calories_kcal, f.status, h.hub_name, h.city
     FROM foods f
     LEFT JOIN hubs h ON f.hub_id = h.hub_id
-    WHERE f.status = 'Available'
+    WHERE f.status = 'Available' AND f.quantity > 0 AND f.expiry_date >= CURDATE()
     ORDER BY f.created_at DESC
     LIMIT 3
 ";

@@ -175,8 +175,8 @@ CREATE TABLE `event_volunteers` (
 -- ============================================================================
 
 INSERT INTO `users` (`full_name`, `email`, `password_hash`, `phone`, `role`) VALUES
-('Admin1', 'admin@foodbridge.com', 'REPLACE_WITH_PHP_PASSWORD_HASH_ADMIN', '012-3456789', 'admin'),
-('yeoh1', 'yeoh1@gmail.com', 'REPLACE_WITH_PHP_PASSWORD_HASH_USER', '013-9876543', 'user');
+('Admin1', 'admin@foodbridge.com', '$2y$10$nuRp8SIkcwTvzVMeZAjwb.lkYV/AOKyjARPcFELGE8DEPoYntGhwe', '012-3456789', 'admin'),
+('yeoh1', 'yeoh1@gmail.com', '$2y$10$e90AERtzeyYrxjKUw9bYLevpezMuLv4e.LtyUNY1hIV4nt64awiGu', '013-9876543', 'user');
 
 INSERT INTO `hubs` (`hub_name`, `address`, `city`, `state`, `latitude`, `longitude`, `operating_hours`, `contact_phone`, `description`, `status`, `created_by`) VALUES
 ('UMPSA Pekan Community Pantry', '26600 Pekan, Pahang', 'Pekan', 'Pahang', 3.5437000, 103.4289000, 'Mon–Sat, 9:00 AM – 6:00 PM', '09-4245000', 'Campus-linked surplus food drop-off and student pantry.', 'Open', 1),
