@@ -228,6 +228,7 @@ $maxVol = max(1, (int) $event['max_volunteers']);
 $percent = min(100, (int) round(($volCount / $maxVol) * 100));
 $hasLocation = $event['latitude'] !== null && $event['longitude'] !== null;
 $isPastEvent = ((int) $event['is_past'] === 1);
+$shownStatus = display_event_status($event);
 
 $pageTitle = $event['title'] . ' — FoodBridge';
 $activeNav = 'events';
@@ -247,8 +248,8 @@ require_once __DIR__ . '/../includes/navbar.php';
     <div class="card card-fb p-4 h-100 d-flex flex-column">
       <div class="d-flex justify-content-between align-items-center mb-3">
         <span class="small fw-semibold text-muted-fb text-uppercase">Event Overview</span>
-        <span class="badge <?= e(status_badge_class($event['status'])) ?>">
-          <?= e($event['status']) ?>
+        <span class="badge <?= e(status_badge_class($shownStatus)) ?>">
+          <?= e($shownStatus) ?>
         </span>
       </div>
 

@@ -20,6 +20,19 @@ function check_event_csrf($redirectUrl)
     }
 }
 
+function display_event_status($event)
+{
+    $status = $event['status'] ?? 'Open';
+    $isPast = isset($event['is_past'])
+        ? ((int) $event['is_past'] === 1)
+        : (!empty($event['event_date']) && $event['event_date'] < date('Y-m-d'));
+
+    if ($isPast && ($status === 'Open' || $status === 'Full')) {
+        return 'Completed';
+    }
+    return $status;
+}
+
 function read_event_form()
 {
     $fields = [
@@ -77,6 +90,8 @@ function check_event_form($event, $conn, $ignoreId = 0)
         $dt = DateTime::createFromFormat('Y-m-d', $event['event_date']);
         if (!$dt || $dt->format('Y-m-d') !== $event['event_date']) {
             $errors[] = 'Please enter a valid event date.';
+        } elseif ($ignoreId === 0 && $event['event_date'] < date('Y-m-d')) {
+            $errors[] = 'Event date cannot be in the past.';
         }
     }
 

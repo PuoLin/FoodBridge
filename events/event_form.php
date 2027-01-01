@@ -41,9 +41,10 @@ $endVal = $event['end_time'] !== '' ? substr($event['end_time'], 0, 5) : '';
         id="event_date"
         name="event_date"
         value="<?= e($event['event_date']) ?>"
+        <?= empty($id) ? 'min="' . e(date('Y-m-d')) . '"' : '' ?>
         required
       >
-      <div class="invalid-feedback">Please pick an event date.</div>
+      <div class="invalid-feedback">Please pick a valid event date.</div>
     </div>
 
     <div class="col-md-3">
