@@ -33,7 +33,7 @@ if ($res_users) {
         }
     }
 } else {
-    $db_warning = 'Some dashboard statistics could not be loaded.';
+    $db_warning = 'Total User statistics could not be loaded.';
 }
 
 // 2. food listing counts (treat past-expiry Available items as Expired)
@@ -62,7 +62,7 @@ if ($res_foods) {
         }
     }
 } else {
-    $db_warning = 'Some dashboard statistics could not be loaded.';
+    $db_warning = 'Food Listing statistics could not be loaded.';
 }
 
 // 3. claim counts
@@ -84,7 +84,7 @@ if ($res_claims) {
         }
     }
 } else {
-    $db_warning = 'Some dashboard statistics could not be loaded.';
+    $db_warning = 'Claim statistics could not be loaded.';
 }
 
 // 4. community hub and event counts
@@ -100,7 +100,7 @@ if ($res_hubs) {
         }
     }
 } else {
-    $db_warning = 'Some dashboard statistics could not be loaded.';
+    $db_warning = 'Community Hub statistics could not be loaded.';
 }
 
 $events_total = 0;
@@ -115,7 +115,7 @@ if ($res_events && ($erow = mysqli_fetch_assoc($res_events))) {
     $events_total = (int) $erow['total_cnt'];
     $events_open = (int) ($erow['open_cnt'] ?? 0);
 } else {
-    $db_warning = 'Some dashboard statistics could not be loaded.';
+    $db_warning = 'Event statistics could not be loaded.';
 }
 
 $volunteers_total = 0;
@@ -285,8 +285,8 @@ include '../includes/navbar.php';
       <h3 class="h6 fw-bold mb-1"><i class="bi bi-clipboard-check me-1 text-success"></i>Food Claims</h3>
       <p class="small text-muted-fb mb-3">Approve, complete, or manage community food requests.</p>
       <div class="mt-auto d-flex gap-2">
-        <a href="../claims/admin_claims.php" class="btn btn-primary btn-sm">Manage Claims</a>
-        <a href="../claims/request.php" class="btn btn-outline-primary btn-sm">New Claim</a>
+        <a href="../claims/admin_claims.php" class="btn btn-outline-primary btn-sm">Manage Claims</a>
+        <a href="../claims/request.php" class="btn btn-primary btn-sm">New Claim</a>
       </div>
     </div>
   </div>
