@@ -325,7 +325,6 @@ include '../includes/navbar.php';
 <div class="sdg-banner p-3 p-md-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div>
-      <span class="badge bg-success mb-2">Admin Review &bull; SDG 2 &amp; SDG 12</span>
       <h1 class="h3 fw-bold mb-1">Manage Food Claims &amp; Requests</h1>
       <p class="text-muted-fb mb-0">Review community food requests fairly, coordinate hub pickups, and reduce surplus food waste.</p>
     </div>

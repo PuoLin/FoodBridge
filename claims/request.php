@@ -259,7 +259,6 @@ include '../includes/navbar.php';
 <div class="sdg-banner p-3 p-md-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div>
-      <span class="badge bg-success mb-2">SDG 2: Zero Hunger &bull; SDG 12: Responsible Consumption</span>
       <h1 class="h3 fw-bold mb-1">Request / Claim Surplus Food</h1>
       <p class="text-muted-fb mb-0">Claim available community donations before they expire to support local families and reduce food waste.</p>
     </div>
